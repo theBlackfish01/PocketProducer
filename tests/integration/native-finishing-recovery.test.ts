@@ -11,7 +11,7 @@ import { listProjects, requireProject, abandonNativePartialJob, interpretNativeD
 import { completeProviderEffect, failProviderEffect, reconcileNativeStepConflict } from "@pocket/core";
 import { materializedNotes, nativeDocumentSchema, nativeMusicHash, nativePresetRecipes } from "@pocket/core";
 import { nativeReviewResponseFormat } from "@pocket/core/test-support";
-import { buildReference, starterReferences } from "@pocket/core/test-support";
+import { buildReference, originalStarterReferences, starterReferences } from "@pocket/core/test-support";
 import { loadNativeSteps } from "@pocket/core";
 
 let owner = "";
@@ -55,9 +55,9 @@ async function prepared(profile: "standard" | "extended" = "standard", model = "
   return { job, session };
 }
 
-it("saves the selected score unchanged without invoking a model when no customization was requested", async () => {
+it.each(["tidal-ambient-v1", "tidal-ambient-v2"])("saves the selected %s score unchanged without invoking a model when no customization was requested", async (id) => {
   const project = await createProject(owner, "Template as written");
-  const selected = findArrangementTemplate("tidal-ambient-v1")!;
+  const selected = findArrangementTemplate(id)!;
   const direction = templateStartingDirection(selected);
   const model = fakeModel(), reviewer = fakeModel();
   const made = await createNativeJob({ ownerId: owner, projectId: project.id, kind: "native-generation", expectedHeadId: null,
@@ -66,19 +66,19 @@ it("saves the selected score unchanged without invoking a model when no customiz
   await processJob((await claimJobById(made.id, "template-as-written"))!, { scriptedModel: model, scriptedReviewer: reviewer, library: createNativeLibrary(null) });
   expect(await jobSnapshot(owner, made.id)).toMatchObject({ state: "succeeded" });
   const saved = (await nativeSnapshot(owner, project.id)).current!.document;
-  expect(nativeMusicHash(saved)).toBe(nativeMusicHash(buildReference(starterReferences.find(ref => ref.id === selected.id)!)));
+  expect(nativeMusicHash(saved)).toBe(nativeMusicHash(buildReference([...starterReferences, ...originalStarterReferences].find(ref => ref.id === selected.id)!)));
   expect([model.callCount, reviewer.callCount]).toEqual([0, 0]);
 });
 
 it("binds the brief to the chosen template and edits its real score through the worker", async () => {
   const project = await createProject(owner, "Chosen template");
-  const templateId = "bossa-nova-v1";
+  const templateId = "bossa-nova-v2";
   const reference = buildReference(starterReferences.find(ref => ref.id === templateId)!);
   const direction = "Keep the bass and bring the lead down a little.";
   const checked = await interpretNativeDirection(owner, project.id, randomUUID(), { direction, templateId, expectedHeadId: null }, scriptedBrief({}));
   const input = { ownerId: owner, projectId: project.id, kind: "native-generation" as const, idempotencyKey: randomUUID(), expectedHeadId: null,
     request: { direction, model: "gpt-6-luna", templateId, interpretationId: checked.interpretationId } };
-  await expect(createNativeJob({ ...input, request: { ...input.request, templateId: "synthwave-v1" } })).rejects.toThrow(/check your direction/i);
+  await expect(createNativeJob({ ...input, request: { ...input.request, templateId: "bossa-nova-v1" } })).rejects.toThrow(/check your direction/i);
   const job = await createNativeJob(input);
   expect(await createNativeJob(input)).toEqual({ id: job.id, duplicate: true });
   await dispatchOutbox();

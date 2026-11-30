@@ -36,7 +36,7 @@ test("previews the full score on demand, switches tracks and keeps the chosen st
   await expect(dialog.getByRole("button", { name: "Pause Tide Almanac" })).toBeVisible();
   await expect(player).toHaveCount(1);
   await page.screenshot({ path: evidence + "/desktop-playing.png" });
-  expect(new Set(loads)).toEqual(new Set(["/templates/bossa-nova-v1.mp3", "/templates/tidal-ambient-v1.mp3"]));
+  expect(new Set(loads)).toEqual(new Set(["/templates/bossa-nova-v2.mp3", "/templates/tidal-ambient-v2.mp3"]));
   await dialog.getByRole("button", { name: "Use Tide Almanac", exact: true }).click();
   await expect(page.locator(".template-library audio")).toHaveCount(0);
   await expect(draft).toHaveValue("Give the lead a quieter ending.");
@@ -66,7 +66,7 @@ test("the phone library recovers from an unavailable preview and leaves the prom
   await expect(dialog).toHaveCSS("opacity", "1");
   await page.screenshot({ path: evidence + "/phone-library.png" });
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
-  const url = "**/templates/synthwave-v1.mp3";
+  const url = "**/templates/synthwave-v2.mp3";
   await page.route(url, route => route.fulfill({ status: 503, body: "" }));
   const play = dialog.getByRole("button", { name: "Play Violet Overpass" });
   await play.click();
@@ -82,6 +82,24 @@ test("the phone library recovers from an unavailable preview and leaves the prom
   await expect(draft).toHaveValue("Add a small answering phrase.");
 });
 
+test("an existing draft keeps its original recording until a new edition is selected", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".session-rail").getByRole("button", { name: "New session" }).click();
+  await page.getByRole("button", { name: "Choose a template" }).waitFor();
+  const projectId = new URL(page.url()).pathname.split("/")[2];
+  expect(projectId).toBeTruthy();
+  const key = `pocket-producer:native-draft:${projectId}`;
+  await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ direction: "Keep the ending soft.", headId: null, templateId: "chamber-waltz-v1" })), key);
+  await page.reload();
+  await page.getByRole("button", { name: "The Paper Observatory", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Arrangement templates" });
+  await dialog.getByRole("button", { name: "Play The Paper Observatory (original edition)", exact: true }).click();
+  await expect(dialog.locator("audio")).toHaveAttribute("src", "/templates/chamber-waltz-v1.mp3");
+  await dialog.getByRole("button", { name: "Use The Paper Observatory", exact: true }).click();
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).templateId, key)).toBe("chamber-waltz-v2");
+  await expect(page.getByRole("textbox", { name: "Describe your arrangement" })).toHaveValue("Keep the ending soft.");
+});
+
 test("submits the chosen arrangement, a custom direction and an owned sound together", async ({ page }) => {
   await page.goto("/");
   await page.locator(".session-rail").getByRole("button", { name: "New session" }).click();
@@ -95,8 +113,8 @@ test("submits the chosen arrangement, a custom direction and an owned sound toge
   const checked = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/native/interpretations"));
   const constructed = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/native/constructions"));
   await page.getByRole("button", { name: "Create arrangement", exact: true }).click();
-  expect((await checked).postDataJSON()).toMatchObject({ templateId: "bossa-nova-v1" });
-  expect((await constructed).postDataJSON()).toMatchObject({ templateId: "bossa-nova-v1", sourceAssetIds: [expect.any(String)] });
+  expect((await checked).postDataJSON()).toMatchObject({ templateId: "bossa-nova-v2" });
+  expect((await constructed).postDataJSON()).toMatchObject({ templateId: "bossa-nova-v2", sourceAssetIds: [expect.any(String)] });
   await expect(page.locator(".producer-workspace-header")).toContainText("Version 1", { timeout: 90_000 });
   const id = new URL(page.url()).pathname.split("/")[2]!;
   const state = await (await page.request.get("/api/v1/projects/" + id + "/native")).json() as { current: { document: { sourceAssetIds: string[]; motifs: { id: string }[] } } };

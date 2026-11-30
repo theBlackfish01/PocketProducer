@@ -2,18 +2,19 @@ import { sceneOperations } from "./construction-tools.js";
 import { applyNativeOperations } from "./model.js";
 import { seedNativeDocument } from "./seed.js";
 import type { Starter } from "./starters.js";
+import { arrangementTemplates, type StarterFamilyId } from "./template-catalog.js";
 
 // Original reference melodies. The producer can load their notes without copying them into its prompt.
 // Positions and lengths are in quarter notes, including the waltz.
 type Event = [beat: number, length: number, pitch: number, velocity: number];
 type Statement = { id: string; name: string; bars: number; at: number[]; events: Event[]; parent?: string; part?: string };
-type Reference = {
-  id: Starter["id"]; title: string; direction: string; bpm: number; beats: number;
+type Reference<Id extends Starter["id"] = Starter["id"]> = {
+  id: Id; title: string; direction: string; bpm: number; beats: number;
   chords: string[]; landing: string; sections: [name: string, bars: number, energy: Starter["arc"][number], intent: string][];
   statements: Statement[]; countervoice?: { name: string; recipe: string };
 };
 
-export const starterReferences: Reference[] = [
+export const originalStarterReferences: Reference<StarterFamilyId>[] = [
   {
     id: "french-house-v1", title: "Mercury Arcade", bpm: 118, beats: 4,
     direction: "A clipped D-Dorian disco groove. A rising three-note pickup keeps interrupting the bass, disappears in the tunnel, then returns an octave higher over a second plucked voice.",
@@ -135,6 +136,72 @@ export const starterReferences: Reference[] = [
   }
 ];
 
+// Returning calls keep their original families. The new takes replace only
+// the named player's statement at those bars, leaving room for a real reply.
+const performances: Record<StarterFamilyId, Pick<Reference, "chords" | "statements" | "countervoice">> = {
+  "french-house-v1": {
+    chords: ["Dm9","G13","Fmaj7","Am7","Dm9","G13","Em7","A7sus4"],
+    statements: [
+      { id: "one-coin", parent: "coin", name: "Coin in the slot", bars: 2, at: [0], events: [[.72,.19,69,.59],[1.24,.18,72,.50],[1.77,.45,74,.74],[7.50,.17,67,.46]] },
+      { id: "cutaway", parent: "coin", name: "Stop, catch the pickup", bars: 2, at: [20], events: [[.73,.18,81,.84],[1.24,.20,84,.68],[1.76,.73,86,.92],[3.46,.18,81,.63],[3.74,.18,79,.59],[4,.90,76,.79],[6.5,.19,72,.56],[6.78,.26,74,.72]] },
+      { id: "change-drawer", part: "answer", parent: "tokens", name: "Pluck between the stabs", bars: 2, at: [18,20], events: [[.21,.15,62,.60],[2.72,.18,69,.66],[3.04,.15,65,.48],[4.98,.18,67,.62],[5.45,.28,71,.55],[7.23,.14,69,.50]] }
+    ]
+  },
+  "broken-beat-v1": {
+    chords: ["Ebmaj9","Cm9","Fm9","Bb13","Abmaj9","Gm7","Fm9","Bb7sus4"],
+    statements: [
+      { id: "last-call", parent: "tine", name: "Last call, behind the snare", bars: 2, at: [14], events: [[.61,.48,77,.72],[1.67,.22,72,.53],[2.57,1.26,68,.77],[4.64,.49,74,.63],[5.53,.21,72,.45],[6.08,.59,70,.68],[7.31,.17,65,.47],[7.59,.24,68,.57]] },
+      { id: "pass-it", parent: "tine", name: "Pass the last two notes", bars: 2, at: [16], events: [[.56,.69,79,.78],[1.63,.31,75,.58],[2.59,1.08,72,.72],[4.65,.46,75,.66]] },
+      { id: "booth-answer", part: "answer", parent: "whisper", name: "Finish the sentence", bars: 2, at: [16], events: [[3.78,.20,63,.54],[5.55,.40,67,.71],[6.13,.88,63,.69],[7.48,.31,62,.49]] }
+    ]
+  },
+  "chamber-waltz-v1": {
+    chords: ["Amadd9","Fmaj7","C/G","Esus4","Am","Dm9","Fmaj7","E7"],
+    countervoice: { name: "Desk viola", recipe: "string-swell" },
+    statements: [
+      { id: "hinge", part: "answer", name: "Inner string answers", bars: 2, at: [4,8], events: [[2.30,.55,64,.49],[3.16,1.13,65,.61],[4.63,.94,62,.50]] },
+      { id: "inner-stair", part: "answer", parent: "hinge", name: "The staircase in the viola", bars: 2, at: [14], events: [[.47,.71,57,.66],[1.72,.83,60,.72],[3.02,1.29,64,.78],[4.77,.90,65,.66]] },
+      { id: "roof", parent: "stair", name: "Glass holds above the viola", bars: 2, at: [14], events: [[0,2.28,81,.70],[3.04,1.71,79,.61],[5.12,.52,76,.51]] },
+      { id: "folded", parent: "stair", name: "Fold down to the fifth", bars: 2, at: [18], events: [[.48,.74,72,.62],[1.72,.62,71,.54],[2.69,.20,74,.45],[3.07,2.65,76,.60]] }
+    ]
+  },
+  "synthwave-v1": {
+    chords: ["F#m9","Dmaj7","Aadd9","E6","Bm7","Dmaj7","Eadd9","C#7sus4"],
+    statements: [
+      { id: "tach", part: "answer", name: "Motor catches before the return", bars: 2, at: [10], events: [[4.5,.20,64,.38],[5,.22,68,.44],[5.5,.19,71,.49],[6,.21,73,.54],[6.5,.18,76,.61],[7,.24,80,.68]] },
+      { id: "passing-gear", part: "answer", parent: "dash", name: "Passing gear", bars: 2, at: [14,16], events: [[.25,.18,61,.57],[.76,.17,66,.51],[1.25,.21,69,.65],[2.75,.19,73,.59],[3.26,.18,69,.49],[4.27,.22,64,.57],[5.75,.18,68,.60],[6.24,.20,71,.65],[7.26,.18,68,.49]] },
+      { id: "wide-turn", parent: "headlight", name: "Wide turn into daylight", bars: 2, at: [16], events: [[.47,.37,81,.77],[1,.68,85,.81],[2.02,1.46,88,.88],[4.02,.71,85,.70],[5,.65,81,.72],[6.03,.55,78,.62],[6.96,.44,76,.55]] }
+    ]
+  },
+  "bossa-nova-v1": {
+    chords: ["Dmaj9","Bm7","Em9","A13","F#m7","B7b9","Em9","A13"],
+    countervoice: { name: "Thumb-picked reply", recipe: "pluck-arp" },
+    statements: [
+      { id: "patio-gap", parent: "question", name: "Leave a chair for the guitar", bars: 2, at: [8], events: [[.72,.39,66,.64],[1.48,.46,69,.71],[2.21,.81,71,.77],[3.72,1.03,73,.73]] },
+      { id: "thumb", part: "answer", name: "Thumb-picked reply", bars: 2, at: [8,12], events: [[5.21,.33,62,.62],[5.75,.22,66,.52],[6.02,.72,64,.67],[7.45,.30,61,.48]] },
+      { id: "under-the-vine", parent: "question", name: "A reply below the question", bars: 2, at: [10], events: [[.72,.45,64,.63],[1.49,.42,67,.68],[2.47,.82,69,.66],[3.72,.81,67,.69],[5.26,.37,64,.57],[6.02,1.18,61,.59]] }
+    ]
+  },
+  "tidal-ambient-v1": {
+    chords: ["Dadd9","Asus4","Bm7","Gmaj7","D/F#","Em7","Gmaj7","Asus4"],
+    countervoice: { name: "Low horizon", recipe: "airline" },
+    statements: [
+      { id: "sounding-line", part: "answer", name: "A low answering breath", bars: 2, at: [10], events: [[2.82,1.37,59,.48],[4.46,2.40,62,.61]] },
+      { id: "near-shore", part: "answer", parent: "sounding-line", name: "Sounding the shore", bars: 2, at: [12], events: [[.62,1.54,62,.58],[2.61,1.92,66,.63],[5.20,2.16,64,.52]] },
+      { id: "last-crest", parent: "beacon", name: "One long light", bars: 2, at: [12], events: [[.71,.53,83,.66],[1.79,.70,81,.57],[3.34,2.52,78,.71],[7.12,.52,76,.42]] }
+    ]
+  }
+};
+
+export const starterReferences = arrangementTemplates.map(template => {
+  const original = originalStarterReferences.find(ref => ref.id === template.foundationId)!;
+  const take = performances[template.foundationId];
+  const statements = original.statements.map(s => ({ ...s, at: s.at.filter(bar =>
+    !take.statements.some(next => next.part === s.part && next.at.includes(bar))) }));
+  // Some parents supply a phrase family even when their placements were replaced.
+  return { ...original, ...take, id: template.id, statements: [...statements, ...take.statements] };
+});
+
 export function referenceScene(ref: Reference, includeMelody = true) {
   let cursor = 0;
   const sections = ref.sections.map(([name, bars, , intent], i) => {
@@ -146,7 +213,7 @@ export function referenceScene(ref: Reference, includeMelody = true) {
   return {
     stepKey: "initial-arrangement", title: ref.title, structure: { bars: cursor, sections, tempoBpm: ref.bpm },
     starter: { id: ref.id, chords: ref.chords, arc: ref.sections.map(s => s[2]), landing: ref.landing, lead: true },
-    parts: includeMelody && ref.countervoice ? [{ id: "answer", role: "texture", ...ref.countervoice, gain: .38, pan: ref.beats === 4 && ref.id === "broken-beat-v1" ? -.32 : .34 }] : [],
+    parts: includeMelody && ref.countervoice ? [{ id: "answer", role: "texture", ...ref.countervoice, gain: .38, pan: ref.id.startsWith("broken-beat-") ? -.32 : .34 }] : [],
     patterns: statements.map(s => ({
       id: s.id, name: s.name, partId: s.part ?? "lead", lengthTicks: s.bars * ref.beats * 960,
       ...(s.parent ? { derivedFromMotifId: s.parent, familyId: s.parent } : {}),
@@ -162,7 +229,7 @@ export function buildReference(ref: Reference, includeMelody = true) {
 }
 
 export function getTemplateReference(id: Starter["id"]) {
-  const reference = starterReferences.find(item => item.id === id);
+  const reference = starterReferences.find(item => item.id === id) ?? originalStarterReferences.find(item => item.id === id);
   if (!reference) throw new Error("Unknown arrangement template");
   return reference;
 }

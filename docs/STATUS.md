@@ -1,5 +1,15 @@
 # Live implementation status
 
+## Second editions of the six arrangement templates — 2026-11-30
+
+Each revised score has an eight-bar harmonic progression, an answering rhythm for the bass and chords, and a different way into its return. Mercury Arcade drops the kick and bass before its pickup. Last Table leaves the end of the bell line for another player. The Paper Observatory hands its rising figure to a viola. Violet Overpass reintroduces its pulse through an ascending arpeggio. Patio Radio makes space for a thumb-picked answer. Tide Almanac alternates empty measures, rolled chords and a low reed. The same backing figures work with a producer-supplied form, progression and hook. Existing drafts retain their versioned scores and recordings.
+
+The public project setups for GYBRL’s funk track and sinusoidal’s synth track, and Audiotool’s own template descriptions, informed the division of musical roles. All six arrangements and audio files were authored in this project. [NXS, you say?](https://www.audiotool.com/track/5hp30v9g/inside) · [fuschia dream](https://www.audiotool.com/track/cb09lfv7/inside) · [Stranger Synths](https://www.audiotool.com/template/55a743f5-7643-4bfa-bb0b-d7d7956ceea5)
+
+Both editions of all six scores and their twelve melody-free foundations passed offline Nexus export and readback. The four revised drum arrangements each carry their own kick, snare and hat settings into Audiotool. The six new reference-instrument MP3s reproduced byte for byte. Measured on the decoded stereo recordings, the difference in average level from break to return grew from 9.7 to 14.8 dB in Mercury Arcade, 8.3 to 14.8 dB in The Paper Observatory, and 8.3 to 11.7 dB in Patio Radio. The other three also gained contrast. A level-matched listening comparison and all six measurements are in `.local/reviews/template-performances-1130/`.
+
+Local verification passed lint, TypeScript, the production build, 386 unit tests, 219 database integration tests, 24 browser journeys and three hosted-mode checks. The picker tests cover playback, failed media recovery, original-edition drafts, and customizing a template with an owned sound. The built web server serves byte ranges for all twelve MP3s. Desktop and phone picker screenshots are in `.local/evidence/templates/`. Production rollout and a Studio listening comparison are pending.
+
 ## Melodies on a shared instrument — 2026-11-28
 
 Replaying the two saved Pebble Clock scene edits reproduced the false missing-melody result on an electric piano with 64 notes. New generation briefs can identify the instrument assigned to the hook. The same two-part score then passes the completion check with its original 64 piano and 16 bass notes. Separate lead requests retain their own check. Regression coverage includes section boundaries, repeated placements, block chords, and a scripted generation through the brief interpreter, database and worker.

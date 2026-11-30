@@ -1,5 +1,5 @@
 // Browser-safe catalogue. A version ID identifies both an editable score and its recording.
-export const arrangementTemplates = [
+export const originalArrangementTemplates = [
   { id: "french-house-v1", title: "Mercury Arcade", style: "French house", bpm: 118, beats: 4, bars: 24, description: "Clipped chords and octave bass. A bright pickup returns higher." },
   { id: "broken-beat-v1", title: "Last Table", style: "Broken beat", bpm: 86, beats: 4, bars: 20, description: "Late electric keys, syncopated bass and a falling bell phrase." },
   { id: "chamber-waltz-v1", title: "The Paper Observatory", style: "Chamber waltz", bpm: 76, beats: 3, bars: 20, description: "A four-note glass melody rises over bowed bass and swelling strings." },
@@ -8,9 +8,30 @@ export const arrangementTemplates = [
   { id: "tidal-ambient-v1", title: "Tide Almanac", style: "Ambient", bpm: 66, beats: 4, bars: 16, description: "Slow bass swells and suspended chords, with a few high bells and no drums." },
 ] as const
 
-export type ArrangementTemplate = (typeof arrangementTemplates)[number]
+type OriginalTemplate = (typeof originalArrangementTemplates)[number]
+export type StarterFamilyId = OriginalTemplate["id"]
+function edition<const Id extends string>(original: OriginalTemplate, id: Id, description: string) {
+  return { ...original, id, foundationId: original.id, description }
+}
+
+export const arrangementTemplates = [
+  edition(originalArrangementTemplates[0], "french-house-v2", "A clipped disco hook, a kickless filter break and a bright stop-time return."),
+  edition(originalArrangementTemplates[1], "broken-beat-v2", "A late Rhodes and a falling bell trade phrases over a lopsided pocket."),
+  edition(originalArrangementTemplates[2], "chamber-waltz-v2", "Glass steps rise over a bowed waltz. A lower string takes the tune at the crest."),
+  edition(originalArrangementTemplates[3], "synthwave-v2", "An eighth-note bass motor falls away before a climbing arpeggio brings it back."),
+  edition(originalArrangementTemplates[4], "bossa-nova-v2", "Two-bar guitar syncopations, a soft reed and a low answering phrase."),
+  edition(originalArrangementTemplates[5], "tidal-ambient-v2", "Staggered swells and a distant bell. A low answering voice rises out of the silence."),
+] as const
+
+const editions = [...arrangementTemplates, ...originalArrangementTemplates]
+export const arrangementTemplateIds = editions.map(template => template.id)
+export type ArrangementTemplate = (typeof editions)[number]
 export type ArrangementTemplateId = ArrangementTemplate["id"]
-export const findArrangementTemplate = (id: unknown) => arrangementTemplates.find(template => template.id === id)
+export const findArrangementTemplate = (id: unknown) => editions.find(template => template.id === id)
+export function starterFamilyId(id: ArrangementTemplateId): StarterFamilyId {
+  const template = findArrangementTemplate(id)!
+  return "foundationId" in template ? template.foundationId : template.id
+}
 export const templateStartingDirection = (template: ArrangementTemplate) => "Start from the " + template.title + " arrangement."
 
 export function usesTemplateAsWritten(template: ArrangementTemplate | undefined, direction: unknown, sourceCount: number) {

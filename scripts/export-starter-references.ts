@@ -1,13 +1,14 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { validateNativeOffline, canonicalHash, nativeMusicHash } from "@pocket/core";
-import { buildReference, starterReferences } from "@pocket/core/test-support";
+import { buildReference, originalStarterReferences, starterReferences } from "@pocket/core/test-support";
 
 // Canonical editable scores and reproducible pinned-SDK evidence. No account required.
-const output = resolve(".local", "benchmarks", "starter-references-v1");
+const original = process.argv.includes("--original");
+const output = resolve(".local", "benchmarks", original ? "starter-references-v1" : "starter-references-v2");
 await mkdir(output, { recursive: true });
 const manifest = [];
-for (const ref of starterReferences) {
+for (const ref of original ? originalStarterReferences : starterReferences) {
   for (const kind of ["reference", "starter"] as const) {
     const score = buildReference(ref, kind === "reference");
     const sdk = await validateNativeOffline(score);

@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { arrangementTemplates } from "@pocket/core/templates";
+import { arrangementTemplateIds } from "@pocket/core/templates";
 
 test("the public preview files support playback and seeking from the production web server", async ({ request }) => {
-  for (const template of arrangementTemplates) {
-    const url = "/templates/" + template.id + ".mp3";
+  for (const id of arrangementTemplateIds) {
+    const url = "/templates/" + id + ".mp3";
     const head = await request.head(url);
     expect(head.status()).toBe(200);
     expect(head.headers()["content-type"]).toBe("audio/mpeg");

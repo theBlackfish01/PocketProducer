@@ -8,11 +8,13 @@ For a new piece, the interpreter records which instrument the user assigned the 
 
 ### Choosing and hearing a template
 
-New sessions offer six original arrangements beside the prompt. Each has a complete, on-demand stereo MP3 preview of its score, played with reference instruments. The browser loads a single track at a time. The recordings are versioned static assets. Edited projects continue to use the existing explicit Audiotool copy and listening flow.
+New sessions offer the second editions of six original arrangements beside the prompt. A saved draft that selected an original edition can still audition it, create that exact score or switch to the newer performance. Each edition has its own on-demand stereo MP3, played with reference instruments. The browser loads a single track at a time. Edited projects use the explicit Audiotool copy and listening flow.
 
 A selection travels with its versioned ID through direction interpretation and job creation. The worker writes that full score as the first recoverable step. With no customization or source it saves the exact arrangement through normal SDK validation, with zero model calls. A custom direction or selected source uses the existing producer and review on the loaded score. A prompt on its own still starts a fresh composition.
 
-The catalog is in `packages/core/src/native/template-catalog.ts`. Its references are authored in `starter-references.ts`. To rebuild the six recordings, run `pnpm eval:template-previews` with FFmpeg on the path (or set `TEMPLATE_FFMPEG` to the binary). Each MP3 embeds its score's music hash. Tests compare that hash and the editable Nexus structure to the pinned reference. A musical change to a published template requires a new version ID.
+The catalog is in `packages/core/src/native/template-catalog.ts`. The hooks and harmonic progressions are authored in `starter-references.ts`, and the second-edition rhythm sections in `starter-performance.ts`. Each family has a two-bar bass and chord figure. The four drum arrangements include written turnarounds, a pickup out of the break, and individual kick, snare and hi-hat settings on the editable Beatbox8. The two drumless works change register and pass the tune between instruments. The second editions automate instrument gain so their channel faders remain available for mix edits.
+
+Run `pnpm eval:template-previews` with FFmpeg on the path (or set `TEMPLATE_FFMPEG` to the binary) to rebuild the six current recordings. The offline reference instruments follow the written notes, filter and expression curves, pan, and shared reverb sends. One constant gain per recording preserves the relative levels of the sections. Each MP3 embeds its score's music hash. Tests check it alongside the editable Nexus structure. A musical change to a published template requires a new version ID.
 
 ### Original arrangement starters
 
@@ -22,7 +24,7 @@ A generation can opt into one versioned foundation on its first scene. The produ
 
 The library includes *Mercury Arcade* (24-bar French house), *Last Table* (20-bar broken beat), *The Paper Observatory* (20-bar chamber waltz), *Violet Overpass* (20-bar synthwave), *Patio Radio* (16-bar bossa nova), and *Tide Almanac* (16-bar drumless ambient). Each has an original hook, an answering phrase, a break, a return and a coordinated ending. The matching foundations omit the lead statements. Beatbox8 uses boolean steps. In *Last Table*, the pitched parts supply off-grid timing and the kit channel has an independent accent curve.
 
-Run `pnpm eval:starters` to write the six full scores, their six foundations and the offline Nexus readback manifest into `.local/benchmarks/starter-references-v1/`. The exporter is provider-free. These are Pocket Producer scores for the normal native mapper. A Studio URL is evidence only after creating and reopening the corresponding private copy. Listening comparisons should separately record the exact score, Studio project, brief and whether a listener preferred its groove, hook and ending.
+Run `pnpm eval:starters` to write the six full scores, their six foundations and the offline Nexus readback manifest into `.local/benchmarks/starter-references-v2/`. To export the original editions to the corresponding `-v1/` directory, run `node --import tsx scripts/export-starter-references.ts --original`. Both exports work offline. Listening comparisons should record which edition was used and whether the listener heard the reference recording or the copied project in Studio.
 
 The sound menu includes `edit_native_passage` for thinning a section or landing selected parts in its final bar. Hook answers use the existing motif variation tool. Both preserve ordinary version, part, scope and replay checks. A shared full drum machine or outgoing tie that cannot be edited exactly returns a correctable result.
 

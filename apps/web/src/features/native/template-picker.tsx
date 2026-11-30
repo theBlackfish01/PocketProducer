@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { ArrowUpRight, Check, ChevronDown, Disc3, Pause, Play, X } from "lucide-react"
-import { arrangementTemplates, type ArrangementTemplate, type ArrangementTemplateId } from "@pocket/core/templates"
+import { arrangementTemplates, originalArrangementTemplates, type ArrangementTemplate, type ArrangementTemplateId } from "@pocket/core/templates"
 import { Button } from "../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "../../components/ui/dialog"
 import "./template-picker.css"
@@ -15,6 +15,8 @@ function TemplateList({ selected, choose }: { selected?: ArrangementTemplateId |
   const [failed, setFailed] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [duration, setDuration] = useState(0)
+  const originalSelection = originalArrangementTemplates.find(template => template.id === selected)
+  const available = originalSelection ? [originalSelection, ...arrangementTemplates] : arrangementTemplates
 
   useEffect(() => {
     const player = audio.current
@@ -46,27 +48,28 @@ function TemplateList({ selected, choose }: { selected?: ArrangementTemplateId |
       onDurationChange={event => { const value = event.currentTarget.duration; setDuration(Number.isFinite(value) ? value : 0) }}
       onEnded={() => setPlaying(false)} onError={event => { if (event.currentTarget.error) { setFailed(true); setPlaying(false) } }} />
     <ul className="template-list" aria-label="Available templates">
-      {arrangementTemplates.map(template => {
+      {available.map(template => {
         const previewing = active === template.id
         const isPlaying = previewing && playing
         const chosen = selected === template.id
+        const editionTitle = template.title + (template === originalSelection ? " (original edition)" : "")
         return <li key={template.id} className="template-track" aria-current={chosen ? "true" : undefined} data-previewing={previewing} data-chosen={chosen}>
-          <button type="button" className="template-sleeve" data-cover={template.id}
-            aria-label={(isPlaying ? "Pause " : "Play ") + template.title} onClick={() => toggle(template.id)}>
+          <button type="button" className="template-sleeve" data-cover={"foundationId" in template ? template.foundationId : template.id}
+            aria-label={(isPlaying ? "Pause " : "Play ") + editionTitle} onClick={() => toggle(template.id)}>
             <span className="template-play-symbol">{isPlaying ? <Pause /> : <Play />}</span>
           </button>
           <div className="template-track-copy">
-            <p className="template-style">{template.style} <span>· {template.bpm} BPM · {template.beats}/4</span></p>
+            <p className="template-style">{template.style} <span>· {template.bpm} BPM · {template.beats}/4{template === originalSelection ? " · Original edition" : ""}</span></p>
             <h3>{template.title}</h3>
             <p className="template-description">{template.description}</p>
           </div>
-          <Button type="button" variant="outline" size="sm" className="template-use" aria-label={"Use " + template.title} onClick={() => choose(template.id)}>
+          <Button type="button" variant="outline" size="sm" className="template-use" aria-label={"Use " + editionTitle} onClick={() => choose(template.id)}>
             {chosen ? <><Check />Selected</> : <>Use <ArrowUpRight /></>}
           </Button>
           {previewing ? <div className="template-transport">
             {failed ? <p role="status">Preview unavailable. Press play to retry.</p> : <>
               <span>{clock(elapsed)}</span>
-              <input type="range" aria-label={"Seek in " + template.title} min="0" max={duration || 1} step=".1"
+              <input type="range" aria-label={"Seek in " + editionTitle} min="0" max={duration || 1} step=".1"
                 value={Math.min(elapsed, duration || 1)} disabled={!duration}
                 aria-valuetext={clock(elapsed)} onChange={event => { if (audio.current && duration) { const value = Number(event.target.value); audio.current.currentTime = value; setElapsed(value) } }} />
               <span>{duration ? clock(duration) : "–:––"}</span>

@@ -4,17 +4,18 @@ import { bassRootLine, parseChordSymbol, voiceProgression } from "./harmony.js";
 import { nativeDocumentSchema, type NativeDocument, type NativePart } from "./model.js";
 import { readNativeRecipe } from "./resources.js";
 import type { NativeBrief } from "./brief.js";
-import { arrangementTemplates, type ArrangementTemplateId } from "./template-catalog.js";
+import { arrangementTemplateIds, arrangementTemplates, starterFamilyId, type StarterFamilyId } from "./template-catalog.js";
+import { arrangePerformance, phrase, type Attack, type KitBar } from "./starter-performance.js";
 
 // These version IDs describe musical content. Keep the old definition when publishing a new version.
 export const starterSchema = z.object({
-  id: z.enum(arrangementTemplates.map(template => template.id)),
-  chords: z.array(z.string().min(1).max(16)).min(1).max(16).describe("Your chord cycle, one symbol per bar"),
-  arc: z.array(z.enum(["open", "pocket", "break", "lift", "close"])).min(1).max(24).describe("One energy per section. lift restores the full groove; close thins the whole section. landing handles the final bar independently."),
-  landing: z.string().min(1).max(16).describe("Chord on the final bar"),
+  id: z.enum(arrangementTemplateIds),
+  chords: z.array(z.string().min(1).max(16)).min(1).max(16).describe("One chord symbol per bar"),
+  arc: z.array(z.enum(["open", "pocket", "break", "lift", "close"])).min(1).max(24).describe("One per section. lift restores the groove, close thins it."),
+  landing: z.string().min(1).max(16).describe("Final-bar chord"),
   pocket: z.enum(["spare", "signature", "driving"]).default("signature"),
-  bassLine: z.enum(["starter", "authored"]).optional().describe("authored leaves bass empty for your patterns and placements"),
-  lead: z.boolean().default(true).describe("Place your motifs on the supplied part named lead. Set false if omitting it or declaring your own lead part.")
+  bassLine: z.enum(["starter", "authored"]).optional().describe("authored leaves bass empty for your patterns"),
+  lead: z.boolean().default(true).describe("Use part 'lead' for your motifs. Set false for no lead or your own part.")
 }).strict();
 export type Starter = z.infer<typeof starterSchema>;
 type Energy = Starter["arc"][number];
@@ -40,7 +41,7 @@ export function starterSuggestions(direction: string, brief: Pick<NativeBrief, "
     const beats = palette[id].beats;
     return pattern.test(direction) && (!brief?.meter || (brief.meter.numerator === beats && brief.meter.denominator === 4)) &&
       !(palette[id].kit ? role("absent", "drums") : role("required", "drums"));
-  }).slice(0, 2).map(([id, , reason]) => id + " (" + reason + ")");
+  }).slice(0, 2).map(([id, , reason]) => arrangementTemplates.find(t => t.foundationId === id)!.id + " (" + reason + ")");
 }
 
 function voice(id: string, name: string, role: NativePart["role"], recipeId: string, gain: number, pan: number): NativePart {
@@ -52,7 +53,6 @@ function voice(id: string, name: string, role: NativePart["role"], recipeId: str
 }
 
 // Sixteenth cells. Kit voices are native on/off steps. Broken-beat keys and bass carry the late pocket.
-type KitBar = [number[], number[], number[], number[]];
 const houseKit: Record<Energy, KitBar> = {
   open: [[0, 8], [], [6, 14], []], pocket: [[0, 4, 8, 12], [4, 12], [2, 6, 10], [14]],
   break: [[], [], [2, 10], []], lift: [[0, 4, 8, 12], [4, 12], [0, 6, 8, 14], [2, 10]], close: [[0], [4], [2], []]
@@ -82,7 +82,6 @@ function drumPhrase(energy: Energy, bar: KitBar): NativeDocument["motifs"][numbe
 
 // [tick within bar, duration, velocity, octave displacement]. These figures leave gaps
 // for one another. Use literal ticks so the off-grid pushes survive Nexus readback.
-type Attack = readonly [tick: number, duration: number, velocity: number, octave?: number, interval?: number];
 const houseBass: Attack[] = [[240, 400, .83], [960, 285, .72], [1680, 210, .65, 1], [2160, 500, .87], [3120, 292, .76]];
 const houseKeys: Attack[] = [[480, 215, .65], [1440, 160, .50], [2640, 260, .68], [3360, 185, .54]];
 const brokenBass: Attack[] = [[0, 810, .86], [1472, 380, .62], [2208, 790, .81], [3392, 265, .57, 1]];
@@ -103,20 +102,12 @@ const palette = {
   "synthwave-v1": { beats: 4, tempo: 104, bass: "rubber-pulse", keys: "warm-pad", lead: "soft-lead", kit: "punchy-step-kit", names: ["Tail-light bass", "Horizon pad", "Violet lead", "Highway kit"], bassFigure: waveBass, keysFigure: waveKeys, drumBars: waveKit },
   "bossa-nova-v1": { beats: 4, tempo: 112, bass: "low-hollow", keys: "pluck-arp", lead: "airline", kit: "dry-step-kit", names: ["Round bass", "Patio plucks", "Breeze lead", "Courtyard kit"], bassFigure: bossaBass, keysFigure: bossaKeys, drumBars: bossaKit },
   "tidal-ambient-v1": { beats: 4, tempo: 66, bass: "held-bass", keys: "drifting-haze", lead: "glass-bell", kit: null, names: ["Deep current", "Tide chords", "Beacon bells", ""], bassFigure: tideBass, keysFigure: tideKeys, drumBars: null }
-} as const satisfies Record<ArrangementTemplateId, unknown>;
-
-function phrase(part: NativePart, offset: number, pitches: number[], attacks: readonly Attack[], level: number, spread = 0) {
-  for (const [tick, duration, velocity, octave = 0, interval = 0] of attacks) for (const [i, pitch] of pitches.entries()) {
-    part.notes.push({
-      id: `n-${offset + tick}-${i}`, startTick: offset + tick + i * spread, durationTicks: duration,
-      pitch: pitch + octave * 12 + interval, velocity: Math.min(1, velocity * level * (i === 0 ? 1 : .94))
-    });
-  }
-}
+} as const satisfies Record<StarterFamilyId, unknown>;
 
 export function arrangeStarter(input: Starter, structure: Structure, requestedMeter?: NativeDocument["meter"]) {
-  const sound = palette[input.id], house = input.id === "french-house-v1", waltz = sound.beats === 3;
-  const ambient = input.id === "tidal-ambient-v1";
+  const family = starterFamilyId(input.id);
+  const sound = palette[family], house = family === "french-house-v1", waltz = sound.beats === 3;
+  const ambient = family === "tidal-ambient-v1";
   const spacious = waltz || ambient;
   const meter = { numerator: sound.beats, denominator: 4 as const };
   if (requestedMeter && (requestedMeter.numerator !== meter.numerator || requestedMeter.denominator !== 4)) throw bad("Starter and requested meter differ.");
@@ -143,6 +134,11 @@ export function arrangeStarter(input: Starter, structure: Structure, requestedMe
   const drums = sound.kit ? voice("drums", sound.names[3], "percussion", sound.kit, house ? .72 : .62, 0) : undefined;
   if (drums) parts.push(drums);
   const motifs: NativeDocument["motifs"] = [];
+  if (input.id !== family) {
+    arrangePerformance({ family, input, sections: structure.sections, ticks, bass, keys, lead, drums, motifs,
+      bassLine, voicings, bassFigure: sound.bassFigure, keysFigure: sound.keysFigure, kit: sound.drumBars });
+    return { parts, motifs, meter, tempo: structure.tempoBpm ?? sound.tempo, space: spacious ? "hall" as const : "room" as const };
+  }
   const curve: NativePart["automation"][number]["points"] = [];
   const kitGain: typeof curve = [];
   for (const [idx, section] of structure.sections.entries()) {

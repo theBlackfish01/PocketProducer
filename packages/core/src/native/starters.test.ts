@@ -6,11 +6,21 @@ import { validateNativeOffline } from "./adapter.js";
 import { compileRecipe, sceneOperations } from "./construction-tools.js";
 import { applyNativeOperations, barTicks, materializedNotes, nativeMusicHash } from "./model.js";
 import { seedNativeDocument } from "./producer.js";
-import { buildReference, referenceScene, starterReferences } from "./starter-references.js";
+import { buildReference, originalStarterReferences, referenceScene, starterReferences } from "./starter-references.js";
 import { checkReviewedKitReplacement, editPassage } from "./passage-edits.js";
-import { arrangementTemplates } from "./template-catalog.js";
+import { arrangementTemplates, findArrangementTemplate } from "./template-catalog.js";
 import { starterSuggestions } from "./starters.js";
 import { symbolicNativeReview, validateNativeReview } from "./critique.js";
+
+async function expectPreview(id: string, hash: string) {
+  const file = await open(resolve(REPOSITORY_ROOT, "apps/web/public/templates", id + ".mp3"), "r");
+  try {
+    const tag = Buffer.alloc(1024);
+    await file.read(tag, 0, tag.length, 0);
+    expect(tag.subarray(0, 3).toString()).toBe("ID3");
+    expect(tag.includes(Buffer.from("Pocket Producer reference " + hash))).toBe(true);
+  } finally { await file.close(); }
+}
 
 describe("original arrangement starters", () => {
   const v1Hashes = {
@@ -30,20 +40,15 @@ describe("original arrangement starters", () => {
     "tidal-ambient-v1": "fd6e45d315d01e6e35333fb0bb2b30a22563c70f5d691367f915c212398d5fae"
   };
   it("publishes one editable score per template", () => {
-    expect(arrangementTemplates.map(t => t.id).sort()).toEqual(starterReferences.map(r => r.id).sort());
+    expect(arrangementTemplates.map(t => t.id)).toEqual(starterReferences.map(r => r.id));
+    expect(arrangementTemplates.map(t => t.foundationId)).toEqual(originalStarterReferences.map(r => r.id));
   });
-  for (const ref of starterReferences) it(`maps ${ref.title} to editable Nexus notes, automation and its requested drum palette`, async () => {
+  for (const ref of originalStarterReferences) it(`maps ${ref.title} to editable Nexus notes, automation and its requested drum palette`, async () => {
     const score = buildReference(ref);
     expect(score).toEqual(buildReference(ref));
     expect(nativeMusicHash(score)).toBe(recordingHashes[ref.id]);
-    const file = await open(resolve(REPOSITORY_ROOT, "apps/web/public/templates", ref.id + ".mp3"), "r");
-    try {
-      const tag = Buffer.alloc(1024);
-      await file.read(tag, 0, tag.length, 0);
-      expect(tag.subarray(0, 3).toString()).toBe("ID3");
-      expect(tag.includes(Buffer.from("Pocket Producer reference " + recordingHashes[ref.id]))).toBe(true);
-    } finally { await file.close(); }
-    expect(arrangementTemplates.find(t => t.id === ref.id)).toMatchObject({ title: score.title, bpm: score.tempoBpm, beats: score.meter.numerator, bars: score.bars });
+    await expectPreview(ref.id, recordingHashes[ref.id]);
+    expect(findArrangementTemplate(ref.id)).toMatchObject({ title: score.title, bpm: score.tempoBpm, beats: score.meter.numerator, bars: score.bars });
     expect(score.meter).toEqual({ numerator: ref.beats, denominator: 4 });
     expect(score.tempoBpm).toBe(ref.bpm);
     expect(score.sourceAssetIds).toEqual([]);
@@ -71,7 +76,7 @@ describe("original arrangement starters", () => {
     }
   }, 30000);
 
-  const ref = starterReferences[0]!;
+  const ref = originalStarterReferences[0]!;
   const seed = seedNativeDocument("Short house study");
   const base = referenceScene(ref, false);
   it("suggests at most two fitting starters, respecting a captured meter and whole-piece absences", () => {
@@ -107,7 +112,7 @@ describe("original arrangement starters", () => {
     await validateNativeOffline(after);
   });
   it("restores a placed kit pattern for two bars without changing surrounding hits or any other voice", async () => {
-    const before = buildReference(starterReferences[1]!);
+    const before = buildReference(originalStarterReferences[1]!);
     const section = before.sections[3]!, bar = barTicks(before);
     const edit = { kind: "reuseKitPattern" as const, partId: "drums", motifId: "kit-pocket", offsetBars: 2, repeats: 2 };
     const ops = editPassage(before, section.id, edit);
@@ -133,7 +138,7 @@ describe("original arrangement starters", () => {
   });
 
   it("rejects a kit replacement that would cut into a neighboring repetition", () => {
-    const score = buildReference(starterReferences[1]!);
+    const score = buildReference(originalStarterReferences[1]!);
     const section = score.sections[3]!, bar = barTicks(score);
     score.motifs.find(m => m.id === "kit-lift")!.lengthTicks = 2 * bar;
     score.parts.find(p => p.id === "drums")!.placements = [{ id: "two-bars", motifId: "kit-lift", startTick: section.startBar * bar, repeats: 2, transpose: 0 }];
@@ -142,7 +147,7 @@ describe("original arrangement starters", () => {
   });
 
   it("keeps a local drum repair from silencing earlier sections and can rest the requested section with all slots occupied", async () => {
-    const score = buildReference(starterReferences[1]!);
+    const score = buildReference(originalStarterReferences[1]!);
     const section = score.sections[3]!, kit = score.parts.find(p => p.id === "drums")!;
     const review = validateNativeReview({ verdict: "Give the arrival more space.", noChangeReason: null,
       findings: [{ priority: "medium", sectionId: section.id, partId: kit.id, observation: "The kit remains busy.", suggestedChange: "Leave the kit silent in this section." }] }, score, true);
@@ -202,7 +207,7 @@ describe("original arrangement starters", () => {
   });
 
   it("identifies an exact local glass patch for review without claiming a remote preset", () => {
-    const doc = buildReference(starterReferences[1]!, false);
+    const doc = buildReference(originalStarterReferences[1]!, false);
     const evidence = () => symbolicNativeReview(doc, null).soundEvidence.find(p => p.id === "lead")!;
     expect(evidence()).toMatchObject({ matchedLocalParameterRecipe: "glass-bell", presetHash: null });
     doc.parts.find(p => p.id === "lead")!.effects[0]!.parameters.mix = 0.37;
@@ -222,7 +227,7 @@ describe("original arrangement starters", () => {
   });
 
   it("revoices factory effects in place and keeps customized effects", () => {
-    const score = buildReference(starterReferences[0]!, false);
+    const score = buildReference(originalStarterReferences[0]!, false);
     const apply = (doc: typeof score, partId: string, recipeId: "sub-round" | "house-stab") =>
       applyNativeOperations(doc, compileRecipe({ kind: "applyRecipe", partId, recipeId }, doc));
     const keys = (doc: typeof score) => doc.parts.find(p => p.id === "keys")!;
@@ -237,5 +242,55 @@ describe("original arrangement starters", () => {
     const edited = bass(apply(custom, "bass", "sub-round"));
     expect(edited.effects.map(fx => fx.id)).toEqual(["fx-1", "sub-round-1"]);
     expect(edited.effects[0]!.parameters.thresholdDb).toBe(-23);
+  });
+});
+
+describe("second-edition arrangements", () => {
+  const hashes = {
+    "french-house-v2": "1f45936bd21eb4a2fd9444c0831dea88e0898ead15b1b908e21bda6b9b5ae431",
+    "broken-beat-v2": "4c47f7cc031c10223486ba560a68d62cd5ad38122097f2920a3140f3298ff431",
+    "chamber-waltz-v2": "e7727924be967197106bfb787cc79a91a42308599a133eff79e965eb74d872d5",
+    "synthwave-v2": "c58d9cc478b3f0b96f610c7049470015ef29936fc61da2d35a049b579eb5db2a",
+    "bossa-nova-v2": "8ef81e4fe0e219f5a5f7e1cb9b1f0f780cfa64683555080160ba0afa6b04035f",
+    "tidal-ambient-v2": "9e6ed6f66ec1895a27f8da01610c4dc706b6e2eab7a31a576b0e27cbc53ac7bc"
+  };
+  for (const ref of starterReferences) it(`keeps ${ref.title}'s recorded performance editable, including its breaks and replies`, async () => {
+    const score = buildReference(ref), hash = nativeMusicHash(score), ticks = barTicks(score);
+    expect(hash).toBe(hashes[ref.id]);
+    await expectPreview(ref.id, hash);
+    const onsets = (part: string, bar: number) => materializedNotes(score, part)
+      .filter(n => n.startTick >= bar*ticks && n.startTick < (bar+1)*ticks).map(n => n.startTick % ticks);
+    const pocket = score.sections[1]!.startBar, rest = score.sections[2]!, lift = score.sections[3]!;
+    for (const part of ["keys","bass"]) expect(onsets(part, pocket)).not.toEqual(onsets(part, pocket+1));
+    expect(onsets("bass", rest.startBar)).toEqual([]);
+    expect(onsets("bass", lift.startBar).length).toBeGreaterThan(0);
+    expect(materializedNotes(score, "answer").some(n => n.startTick >= lift.startBar*ticks && n.startTick < lift.endBar*ticks)).toBe(true);
+    expect(materializedNotes(buildReference(ref, false), "lead")).toEqual([]);
+    const sdk = await validateNativeOffline(score);
+    const drums = score.parts.find(p => p.id === "drums");
+    if (drums) {
+      expect(score.motifs.filter(m => m.partId === "drums").map(m => m.id).sort()).toEqual(["kit-lift","kit-open","kit-pickup","kit-pocket","kit-turn"]);
+      expect(onsets("drums", rest.startBar)).toEqual([]);
+      expect(onsets("drums", rest.endBar-1).length).toBeGreaterThan(0);
+      expect(onsets("drums", score.bars-1)).toEqual([]);
+      const kit = sdk.structuralReadback.semanticEntities.find(entity => entity.type === "beatbox8");
+      expect(kit?.fields).toMatchObject({
+        bassdrum: { decay: expect.closeTo(drums.device.parameters["bassdrum.decay"]!) },
+        snaredrum: { snappy: expect.closeTo(drums.device.parameters["snaredrum.snappy"]!) }
+      });
+    }
+    expect(sdk.readback.drumMachines).toBe(drums ? 1 : 0);
+    expect(sdk.readback.automationEvents).toBe(drums ? 32 : 22);
+  }, 30_000);
+
+  it("adapts the new backing to short sections and leaves the requested bass and lead to the producer", () => {
+    const scene = referenceScene(starterReferences[0]!, false), seed = seedNativeDocument("Short pickup");
+    const sections = ["Open", "Groove", "Break", "Return", "End"].map((name, i) => ({ id: `s${i}`, name, startBar: i, endBar: i + 1 }));
+    const score = applyNativeOperations(seed, sceneOperations({ ...scene, structure: { bars: 5, sections, tempoBpm: 127 },
+      starter: { ...scene.starter, chords:["Em7","Cmaj7"], landing:"Am", bassLine:"authored", lead:false, pocket:"spare" } }, seed));
+    expect(score.tempoBpm).toBe(127);
+    expect(materializedNotes(score,"bass")).toEqual([]);
+    expect(score.parts.some(p => p.id === "lead")).toBe(false);
+    expect(materializedNotes(score,"keys").some(n => n.startTick >= 4*barTicks(score) && n.pitch%12 === 9)).toBe(true);
   });
 });

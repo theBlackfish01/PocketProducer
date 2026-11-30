@@ -1,5 +1,5 @@
 import { requireMusicalDirection } from "../native/request-help.js";
-import { arrangementTemplates } from "../native/template-catalog.js";
+import { arrangementTemplateIds } from "../native/template-catalog.js";
 import OpenAI from "openai";
 import { z } from "zod";
 import { getConfig } from "../config.js";
@@ -20,7 +20,7 @@ const scopeId = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 export const nativeInterpretationSchema = z.object({
   direction: z.string().trim().min(3).max(32_768),
   expectedHeadId: z.uuid().nullable(),
-  templateId: z.enum(arrangementTemplates.map(template => template.id)).optional(),
+  templateId: z.enum(arrangementTemplateIds).optional(),
   targetSectionId: scopeId.nullable().default(null),
   targetPartId: scopeId.nullable().default(null)
 }).strict();
