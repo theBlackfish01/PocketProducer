@@ -4,7 +4,7 @@ import { bassRootLine, parseChordSymbol, voiceProgression } from "./harmony.js";
 import { nativeDocumentSchema, type NativeDocument, type NativePart } from "./model.js";
 import { readNativeRecipe } from "./resources.js";
 import type { NativeBrief } from "./brief.js";
-import { arrangementTemplateIds, arrangementTemplates, starterFamilyId, type StarterFamilyId } from "./template-catalog.js";
+import { arrangementTemplateIds, arrangementTemplates, originalArrangementTemplates, starterFamilyId, type StarterFamilyId } from "./template-catalog.js";
 import { arrangePerformance, phrase, type Attack, type KitBar } from "./starter-performance.js";
 
 // These version IDs describe musical content. Keep the old definition when publishing a new version.
@@ -30,6 +30,8 @@ export function starterSuggestions(direction: string, brief: Pick<NativeBrief, "
     brief?.roles.some(r => r.kind === kind && r.role === name && !r.section && !r.reduceDensity);
   if (role("absent", "bass") || role("absent", "harmony")) return [];
   const styles = [
+    ["two-step-v1", /\b(uk garage|2[- ]step|two[- ]step)\b/i, "skipping sub bass with swung chord replies"],
+    ["dub-v1", /\b(dub reggae|one[- ]drop|dub)\b/i, "one-drop drums and offbeat chords"],
     ["french-house-v1", /\b(french[- ]house|synth[- ]?disco|disco|filter(ed)? house|octave bass)\b/i, "clipped chord stabs and octave bass between kick hits"],
     ["broken-beat-v1", /\b(broken[- ]beat|neo[- ]?soul|late rhodes|behind[- ]the[- ]beat)\b/i, "late keys and syncopated bass with space for an answer"],
     ["chamber-waltz-v1", /\b(waltz|in three|three[- ]beat)\b/i, "drumless sustained strings and a glass voice in three"],
@@ -96,13 +98,19 @@ const tideBass: Attack[] = [[120, 3020, .61]];
 const tideKeys: Attack[] = [[252, 3020, .55]];
 
 const palette = {
+  "two-step-v1": { beats: 4, tempo: 132, bass: "sub-round", keys: "bright-stabs", lead: "pluck-arp", kit: "dry-step-kit", names: ["Skipping sub", "Chopped keys", "Signal pluck", "Switch kit"],
+    bassFigure: [[0,660,.85],[1260,360,.68],[2184,540,.80],[3150,240,.64,1]], keysFigure: [[575,140,.68],[1535,215,.57],[2480,145,.73],[3440,190,.61]],
+    drumBars: { ...brokenKit, pocket: [[0,10],[4,12],[2,6,9,14],[]], lift: [[0,7,10],[4,12],[2,6,11,14],[9]] } },
+  "dub-v1": { beats: 4, tempo: 76, bass: "dusty-bass", keys: "house-stab", lead: "airline", kit: "dry-step-kit", names: ["Sound-system bass", "Offbeat organ", "Lantern reed", "One-drop kit"],
+    bassFigure: [[0,1310,.82],[1660,170,.50,0,7],[2160,730,.77],[3140,360,.59,0,7]], keysFigure: [[510,160,.63],[1470,165,.54],[2430,160,.69],[3390,160,.49]],
+    drumBars: { ...brokenKit, open: [[8],[],[6,14],[]], pocket: [[8],[8],[2,6,10,14],[]], lift: [[8,14],[8],[2,6,10],[14]] } },
   "french-house-v1": { beats: 4, tempo: 118, bass: "rubber-pulse", keys: "house-stab", lead: "soft-lead", kit: "punchy-step-kit", names: ["Octave rubber", "Prism stabs", "Ribbon lead", "Club kit"], bassFigure: houseBass, keysFigure: houseKeys, drumBars: houseKit },
   "broken-beat-v1": { beats: 4, tempo: 86, bass: "dusty-bass", keys: "lofi-keys", lead: "glass-bell", kit: "dry-step-kit", names: ["Felt bass", "Late Rhodes", "Copper tine", "Side-street kit"], bassFigure: brokenBass, keysFigure: brokenKeys, drumBars: brokenKit },
   "chamber-waltz-v1": { beats: 3, tempo: 78, bass: "held-bass", keys: "string-swell", lead: "soft-glass", kit: null, names: ["Bowed foundation", "Veiled strings", "Porcelain voice", ""], bassFigure: waltzBass, keysFigure: waltzKeys, drumBars: null },
   "synthwave-v1": { beats: 4, tempo: 104, bass: "rubber-pulse", keys: "warm-pad", lead: "soft-lead", kit: "punchy-step-kit", names: ["Tail-light bass", "Horizon pad", "Violet lead", "Highway kit"], bassFigure: waveBass, keysFigure: waveKeys, drumBars: waveKit },
   "bossa-nova-v1": { beats: 4, tempo: 112, bass: "low-hollow", keys: "pluck-arp", lead: "airline", kit: "dry-step-kit", names: ["Round bass", "Patio plucks", "Breeze lead", "Courtyard kit"], bassFigure: bossaBass, keysFigure: bossaKeys, drumBars: bossaKit },
   "tidal-ambient-v1": { beats: 4, tempo: 66, bass: "held-bass", keys: "drifting-haze", lead: "glass-bell", kit: null, names: ["Deep current", "Tide chords", "Beacon bells", ""], bassFigure: tideBass, keysFigure: tideKeys, drumBars: null }
-} as const satisfies Record<StarterFamilyId, unknown>;
+} as const satisfies Record<StarterFamilyId, { beats: number; tempo: number; bass: string; keys: string; lead: string; kit: string | null; names: string[]; bassFigure: readonly Attack[]; keysFigure: readonly Attack[]; drumBars: Record<Energy, KitBar> | null }>;
 
 export function arrangeStarter(input: Starter, structure: Structure, requestedMeter?: NativeDocument["meter"]) {
   const family = starterFamilyId(input.id);
@@ -134,7 +142,7 @@ export function arrangeStarter(input: Starter, structure: Structure, requestedMe
   const drums = sound.kit ? voice("drums", sound.names[3], "percussion", sound.kit, house ? .72 : .62, 0) : undefined;
   if (drums) parts.push(drums);
   const motifs: NativeDocument["motifs"] = [];
-  if (input.id !== family) {
+  if (!originalArrangementTemplates.some(template => template.id === input.id)) {
     arrangePerformance({ family, input, sections: structure.sections, ticks, bass, keys, lead, drums, motifs,
       bassLine, voicings, bassFigure: sound.bassFigure, keysFigure: sound.keysFigure, kit: sound.drumBars });
     return { parts, motifs, meter, tempo: structure.tempoBpm ?? sound.tempo, space: spacious ? "hall" as const : "room" as const };

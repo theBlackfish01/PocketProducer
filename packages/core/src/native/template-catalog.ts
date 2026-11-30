@@ -9,12 +9,12 @@ export const originalArrangementTemplates = [
 ] as const
 
 type OriginalTemplate = (typeof originalArrangementTemplates)[number]
-export type StarterFamilyId = OriginalTemplate["id"]
+export type OriginalFamilyId = OriginalTemplate["id"]
 function edition<const Id extends string>(original: OriginalTemplate, id: Id, description: string) {
   return { ...original, id, foundationId: original.id, description }
 }
 
-export const arrangementTemplates = [
+export const revisedArrangementTemplates = [
   edition(originalArrangementTemplates[0], "french-house-v2", "A clipped disco hook, a kickless filter break and a bright stop-time return."),
   edition(originalArrangementTemplates[1], "broken-beat-v2", "A late Rhodes and a falling bell trade phrases over a lopsided pocket."),
   edition(originalArrangementTemplates[2], "chamber-waltz-v2", "Glass steps rise over a bowed waltz. A lower string takes the tune at the crest."),
@@ -23,6 +23,12 @@ export const arrangementTemplates = [
   edition(originalArrangementTemplates[5], "tidal-ambient-v2", "Staggered swells and a distant bell. A low answering voice rises out of the silence."),
 ] as const
 
+export const newArrangementTemplates = [
+  { id: "two-step-v1", foundationId: "two-step-v1", title: "Switchyard", style: "UK garage", bpm: 132, beats: 4, bars: 20, description: "A skipping sub bass and clipped keys trade places under a two-step beat." },
+  { id: "dub-v1", foundationId: "dub-v1", title: "Lantern Sound", style: "Dub", bpm: 76, beats: 4, bars: 16, description: "A one-drop groove with offbeat chords and a reed call that trails into echoes." },
+] as const
+export type StarterFamilyId = OriginalFamilyId | (typeof newArrangementTemplates)[number]["id"]
+export const arrangementTemplates = [...revisedArrangementTemplates, ...newArrangementTemplates]
 const editions = [...arrangementTemplates, ...originalArrangementTemplates]
 export const arrangementTemplateIds = editions.map(template => template.id)
 export type ArrangementTemplate = (typeof editions)[number]

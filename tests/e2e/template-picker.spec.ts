@@ -16,10 +16,17 @@ test("previews the full score on demand, switches tracks and keeps the chosen st
   await draft.fill("Give the lead a quieter ending.");
   await page.getByRole("button", { name: "Choose a template" }).click();
   const dialog = page.getByRole("dialog", { name: "Arrangement templates" });
-  await expect(dialog.getByRole("listitem")).toHaveCount(6);
+  await expect(dialog.getByRole("listitem")).toHaveCount(8);
   expect(loads).toEqual([]);
   await expect(dialog).toHaveCSS("opacity", "1");
   await page.screenshot({ path: evidence + "/desktop-library.png" });
+  const lastTemplate = dialog.getByRole("button", { name: "Use Lantern Sound", exact: true });
+  const list = dialog.getByRole("list");
+  await list.hover();
+  await page.mouse.wheel(0, 900);
+  await expect(lastTemplate).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("heading", { name: "Arrangement templates" })).toBeInViewport();
+  await page.screenshot({ path: evidence + "/desktop-last-template.png" });
   const player = dialog.locator("audio");
   expect(loads).toEqual([]);
   await dialog.getByRole("button", { name: "Play Patio Radio" }).click();
@@ -65,6 +72,27 @@ test("the phone library recovers from an unavailable preview and leaves the prom
   const dialog = page.getByRole("dialog", { name: "Arrangement templates" });
   await expect(dialog).toHaveCSS("opacity", "1");
   await page.screenshot({ path: evidence + "/phone-library.png" });
+  const list = dialog.getByRole("list");
+  const bounds = (await list.boundingBox())!;
+  const touch = await page.context().newCDPSession(page);
+  await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  const x = bounds.x + bounds.width / 2;
+  const from = bounds.y + bounds.height * .8;
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: from }] });
+  for (let step = 1; step <= 6; step++) {
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: from - step * bounds.height / 10 }] });
+  }
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(() => list.evaluate(el => el.scrollTop)).toBeGreaterThan(100);
+  await touch.detach();
+  const last = dialog.getByRole("button", { name: "Play Lantern Sound" });
+  await last.focus();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await last.press("Enter");
+  await expect(dialog.getByRole("button", { name: "Pause Lantern Sound" })).toBeVisible();
+  await dialog.getByRole("slider", { name: "Seek in Lantern Sound" }).focus();
+  await expect(dialog.getByRole("slider", { name: "Seek in Lantern Sound" })).toBeInViewport({ratio: 1});
+  await page.screenshot({ path: evidence + "/phone-last-template.png" });
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
   const url = "**/templates/synthwave-v2.mp3";
   await page.route(url, route => route.fulfill({ status: 503, body: "" }));

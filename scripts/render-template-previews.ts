@@ -11,6 +11,8 @@ import { starterFamilyId, type StarterFamilyId } from "@pocket/core/templates";
 const rate = 32_000, tau = Math.PI * 2;
 type Voice = "round" | "octave" | "bow" | "pad" | "tine" | "bell" | "pluck" | "reed" | "lead" | "stab";
 const voices: Record<StarterFamilyId, [Voice, Voice, Voice, Voice]> = {
+  "two-step-v1": ["round", "stab", "pluck", "tine"],
+  "dub-v1": ["round", "stab", "reed", "pluck"],
   "french-house-v1": ["octave", "stab", "lead", "pluck"],
   "broken-beat-v1": ["round", "tine", "bell", "lead"],
   "chamber-waltz-v1": ["bow", "pad", "bell", "bow"],

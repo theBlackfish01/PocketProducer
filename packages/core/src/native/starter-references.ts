@@ -2,7 +2,7 @@ import { sceneOperations } from "./construction-tools.js";
 import { applyNativeOperations } from "./model.js";
 import { seedNativeDocument } from "./seed.js";
 import type { Starter } from "./starters.js";
-import { arrangementTemplates, type StarterFamilyId } from "./template-catalog.js";
+import { newArrangementTemplates, revisedArrangementTemplates, type OriginalFamilyId } from "./template-catalog.js";
 
 // Original reference melodies. The producer can load their notes without copying them into its prompt.
 // Positions and lengths are in quarter notes, including the waltz.
@@ -14,7 +14,7 @@ type Reference<Id extends Starter["id"] = Starter["id"]> = {
   statements: Statement[]; countervoice?: { name: string; recipe: string };
 };
 
-export const originalStarterReferences: Reference<StarterFamilyId>[] = [
+export const originalStarterReferences: Reference<OriginalFamilyId>[] = [
   {
     id: "french-house-v1", title: "Mercury Arcade", bpm: 118, beats: 4,
     direction: "A clipped D-Dorian disco groove. A rising three-note pickup keeps interrupting the bass, disappears in the tunnel, then returns an octave higher over a second plucked voice.",
@@ -138,7 +138,7 @@ export const originalStarterReferences: Reference<StarterFamilyId>[] = [
 
 // Returning calls keep their original families. The new takes replace only
 // the named player's statement at those bars, leaving room for a real reply.
-const performances: Record<StarterFamilyId, Pick<Reference, "chords" | "statements" | "countervoice">> = {
+const performances: Record<OriginalFamilyId, Pick<Reference, "chords" | "statements" | "countervoice">> = {
   "french-house-v1": {
     chords: ["Dm9","G13","Fmaj7","Am7","Dm9","G13","Em7","A7sus4"],
     statements: [
@@ -193,7 +193,7 @@ const performances: Record<StarterFamilyId, Pick<Reference, "chords" | "statemen
   }
 };
 
-export const starterReferences = arrangementTemplates.map(template => {
+const revisedReferences = revisedArrangementTemplates.map(template => {
   const original = originalStarterReferences.find(ref => ref.id === template.foundationId)!;
   const take = performances[template.foundationId];
   const statements = original.statements.map(s => ({ ...s, at: s.at.filter(bar =>
@@ -201,6 +201,51 @@ export const starterReferences = arrangementTemplates.map(template => {
   // Some parents supply a phrase family even when their placements were replaced.
   return { ...original, ...take, id: template.id, statements: [...statements, ...take.statements] };
 });
+
+const newReferences = [
+  {
+    ...newArrangementTemplates[0],
+    direction: "A clipped three-note pluck signals across a two-step groove in F minor. The bass answers in the spaces. Cut the floor away before the signal comes back in a higher register.",
+    chords: ["Fm9","Dbmaj7","Abmaj7","Eb6","Fm7","Bbm9","Dbmaj7","C7"], landing: "Fm9",
+    sections: [
+      ["Pilot light",2,"open","Introduce the signal alone over clipped chords."],
+      ["Crossing",6,"pocket","Set the short high call against a skipping low reply."],
+      ["Power cut",4,"break","Take out the low end and stretch the last signal."],
+      ["Both lines",6,"lift","Pass the pickup to the keys as the two-step returns."],
+      ["Last train",2,"close","Land on F and leave the last beat clear."]
+    ],
+    countervoice: { name: "Platform tines", recipe: "lofi-keys" },
+    statements: [
+      { id:"signal", name:"Three flashes", bars:2, at:[0,2,6,12], events:[[.57,.21,72,.76],[1.31,.15,75,.61],[1.61,.55,77,.85],[3.55,.19,72,.58],[4.57,.31,68,.75],[5.60,.58,65,.65],[7.31,.15,68,.52]] },
+      { id:"crossing", parent:"signal", name:"Crossing answer", bars:2, at:[4], events:[[.58,.20,72,.68],[1.33,.17,75,.57],[1.61,.71,79,.80],[3.57,.26,75,.62],[4.60,.33,72,.62],[6.03,.85,70,.73]] },
+      { id:"outage", parent:"signal", name:"Single lamp", bars:2, at:[9], events:[[1.58,1.50,77,.55],[5.55,.82,75,.48]] },
+      { id:"high-line", parent:"signal", name:"High line", bars:2, at:[14,16], events:[[.58,.19,84,.84],[1.32,.16,82,.71],[1.61,.75,80,.85],[3.60,.17,77,.56],[4.58,.37,75,.72],[5.58,.92,72,.69]] },
+      { id:"platform", part:"answer", name:"Below the signal", bars:2, at:[4,12,16], events:[[2.55,.32,65,.62],[3.04,.19,68,.52],[6.32,.35,63,.56],[7.01,.41,65,.68]] },
+      { id:"last", parent:"signal", name:"Last train", bars:2, at:[18], events:[[.58,.24,72,.72],[1.32,.18,68,.62],[1.61,.80,67,.67],[4,2.72,65,.61]] }
+    ]
+  },
+  {
+    ...newArrangementTemplates[1],
+    direction: "A slow one-drop dub in G minor. Leave the first beat open on the kit, clip the organ chords short, and let a second player throw the reed phrase back from across the room.",
+    chords: ["Gm9","Cm7","Gm7","D7","Ebmaj7","Cm9","D7sus4","D7"], landing: "Gm9",
+    sections: [
+      ["Sound check",2,"open","Pose the reed call with air after it."],
+      ["Courtyard",4,"pocket","Keep the kick and rim together on beat three."],
+      ["Echo chamber",2,"break","Let the echo play where the reed falls silent."],
+      ["Full stack",6,"lift","Bring the low line back under a wider descending call."],
+      ["Lights low",2,"close","Hand the last G to the bass."]
+    ],
+    countervoice: { name: "Tape reply", recipe: "short-echo" },
+    statements: [
+      { id:"lantern", name:"Three lanterns", bars:2, at:[0,2,8], events:[[.48,.92,67,.76],[1.85,.30,70,.61],[2.48,.97,74,.80],[4.52,.60,72,.65],[5.50,1.10,70,.71]] },
+      { id:"turn", parent:"lantern", name:"Turn into the yard", bars:2, at:[4], events:[[.46,.95,67,.74],[1.86,.34,70,.61],[2.51,.98,75,.79],[4.50,.52,74,.67],[5.51,1.18,72,.64]] },
+      { id:"echo", part:"answer", name:"Tape shadows", bars:2, at:[2,6,8,12], events:[[3.32,.43,74,.55],[4.06,.32,74,.40],[6.87,.35,70,.49],[7.63,.19,70,.31]] },
+      { id:"full-stack", parent:"lantern", name:"Over the wall", bars:2, at:[10,12], events:[[.50,1.18,79,.79],[1.98,.36,77,.63],[2.58,.96,74,.75],[4.51,.65,72,.69],[5.58,.56,70,.60],[6.53,.86,67,.66]] },
+      { id:"last-light", parent:"lantern", name:"Last light", bars:2, at:[14], events:[[.5,1.10,72,.67],[2.47,.87,69,.57],[4,2.90,67,.66]] }
+    ]
+  }
+] satisfies Reference[];
+export const starterReferences = [...revisedReferences, ...newReferences];
 
 export function referenceScene(ref: Reference, includeMelody = true) {
   let cursor = 0;

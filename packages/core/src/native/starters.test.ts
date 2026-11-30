@@ -8,7 +8,7 @@ import { applyNativeOperations, barTicks, materializedNotes, nativeMusicHash } f
 import { seedNativeDocument } from "./producer.js";
 import { buildReference, originalStarterReferences, referenceScene, starterReferences } from "./starter-references.js";
 import { checkReviewedKitReplacement, editPassage } from "./passage-edits.js";
-import { arrangementTemplates, findArrangementTemplate } from "./template-catalog.js";
+import { arrangementTemplates, findArrangementTemplate, revisedArrangementTemplates } from "./template-catalog.js";
 import { starterSuggestions } from "./starters.js";
 import { symbolicNativeReview, validateNativeReview } from "./critique.js";
 
@@ -41,7 +41,7 @@ describe("original arrangement starters", () => {
   };
   it("publishes one editable score per template", () => {
     expect(arrangementTemplates.map(t => t.id)).toEqual(starterReferences.map(r => r.id));
-    expect(arrangementTemplates.map(t => t.foundationId)).toEqual(originalStarterReferences.map(r => r.id));
+    expect(revisedArrangementTemplates.map(t => t.foundationId)).toEqual(originalStarterReferences.map(r => r.id));
   });
   for (const ref of originalStarterReferences) it(`maps ${ref.title} to editable Nexus notes, automation and its requested drum palette`, async () => {
     const score = buildReference(ref);
@@ -80,6 +80,8 @@ describe("original arrangement starters", () => {
   const seed = seedNativeDocument("Short house study");
   const base = referenceScene(ref, false);
   it("suggests at most two fitting starters, respecting a captured meter and whole-piece absences", () => {
+    expect(starterSuggestions("A skipping UK garage instrumental", null)[0]).toContain("two-step-v1");
+    expect(starterSuggestions("A slow one-drop instrumental", null)[0]).toContain("dub-v1");
     expect(starterSuggestions("French house with some neo-soul and a waltz feel", null)).toHaveLength(2);
     expect(starterSuggestions("Unmetered solo piano inspired by disco", null)).toEqual([]);
     expect(starterSuggestions("French house", { meter: { numerator: 7, denominator: 8, quote: "7/8" }, roles: [] })).toEqual([]);
@@ -245,18 +247,21 @@ describe("original arrangement starters", () => {
   });
 });
 
-describe("second-edition arrangements", () => {
+describe("current arrangements", () => {
   const hashes = {
     "french-house-v2": "1f45936bd21eb4a2fd9444c0831dea88e0898ead15b1b908e21bda6b9b5ae431",
     "broken-beat-v2": "4c47f7cc031c10223486ba560a68d62cd5ad38122097f2920a3140f3298ff431",
     "chamber-waltz-v2": "e7727924be967197106bfb787cc79a91a42308599a133eff79e965eb74d872d5",
     "synthwave-v2": "c58d9cc478b3f0b96f610c7049470015ef29936fc61da2d35a049b579eb5db2a",
     "bossa-nova-v2": "8ef81e4fe0e219f5a5f7e1cb9b1f0f780cfa64683555080160ba0afa6b04035f",
-    "tidal-ambient-v2": "9e6ed6f66ec1895a27f8da01610c4dc706b6e2eab7a31a576b0e27cbc53ac7bc"
+    "tidal-ambient-v2": "9e6ed6f66ec1895a27f8da01610c4dc706b6e2eab7a31a576b0e27cbc53ac7bc",
+    "two-step-v1": "8bfd8353df56a010dab2cbc08b256bd2fb89c1eb0d80f3cdd3a8e227043b5914",
+    "dub-v1": "7993f3a16dabc7bbb1eca0aacfef42c3c9a36895083d85b64fc26bb4f449cfc2"
   };
   for (const ref of starterReferences) it(`keeps ${ref.title}'s recorded performance editable, including its breaks and replies`, async () => {
     const score = buildReference(ref), hash = nativeMusicHash(score), ticks = barTicks(score);
     expect(hash).toBe(hashes[ref.id]);
+    expect(findArrangementTemplate(ref.id)).toMatchObject({ title: score.title, bpm: score.tempoBpm, beats: score.meter.numerator, bars: score.bars });
     await expectPreview(ref.id, hash);
     const onsets = (part: string, bar: number) => materializedNotes(score, part)
       .filter(n => n.startTick >= bar*ticks && n.startTick < (bar+1)*ticks).map(n => n.startTick % ticks);
@@ -269,6 +274,10 @@ describe("second-edition arrangements", () => {
     const sdk = await validateNativeOffline(score);
     const drums = score.parts.find(p => p.id === "drums");
     if (drums) {
+      if (ref.id === "two-step-v1" || ref.id === "dub-v1") {
+        const kicks = materializedNotes(score, "drums").filter(n => n.pitch === 36 && Math.floor(n.startTick / ticks) === pocket);
+        expect(kicks.map(n => n.startTick % ticks)).toEqual(ref.id === "dub-v1" ? [1920] : [0, 2400]);
+      }
       expect(score.motifs.filter(m => m.partId === "drums").map(m => m.id).sort()).toEqual(["kit-lift","kit-open","kit-pickup","kit-pocket","kit-turn"]);
       expect(onsets("drums", rest.startBar)).toEqual([]);
       expect(onsets("drums", rest.endBar-1).length).toBeGreaterThan(0);

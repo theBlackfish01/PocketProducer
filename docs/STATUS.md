@@ -1,5 +1,9 @@
 # Live implementation status
 
+## Switchyard and Lantern Sound — 2026-11-30
+
+The picker now has eight current arrangements. Switchyard is a 20-bar UK garage piece with a syncopated kick and a pluck that returns an octave higher. Lantern Sound is a 16-bar dub piece with a beat-three kick and snare, short offbeat chords and a separate echo part. Both have versioned editable scores, melody-free foundations and full-length reference-instrument previews. The template list scrolls independently of its header. Desktop wheel scrolling and phone keyboard access to the last preview are covered in the picker journeys.
+
 ## Second editions of the six arrangement templates — 2026-11-30
 
 Each revised score has an eight-bar harmonic progression, an answering rhythm for the bass and chords, and a different way into its return. Mercury Arcade drops the kick and bass before its pickup. Last Table leaves the end of the bell line for another player. The Paper Observatory hands its rising figure to a viola. Violet Overpass reintroduces its pulse through an ascending arpeggio. Patio Radio makes space for a thumb-picked answer. Tide Almanac alternates empty measures, rolled chords and a low reed. The same backing figures work with a producer-supplied form, progression and hook. Existing drafts retain their versioned scores and recordings.
