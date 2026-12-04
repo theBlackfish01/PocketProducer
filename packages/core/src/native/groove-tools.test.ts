@@ -68,6 +68,18 @@ describe("drum groove shortcut", () => {
     expect(analyzeNativeMusicality(after).issues.map((issue) => issue.code)).not.toContain("MECHANICAL_DRUMS");
   });
 
+  it("asks for the earlier drum grid before writing follow harmony and accepts the explicit retry", () => {
+    const base = room();
+    const shuffle = applyNativeOperations(base, compileDrumGroove(groove({ sectionIds: ["a"], style: "shuffle" }), base));
+    const harmony = (sectionId: string, feel: unknown) => ({ stepKey: "accompany", harmony: [{ sectionIds: [sectionId], chords: [{ symbol: "Gm", bars: 1 }],
+      bass: { partId: "keys", pattern: "pulse-eighths" }, feel }] });
+    expect(() => sceneOperations(harmony("a", "groove"), shuffle)).toThrow(/drum groove in A was written earlier/);
+    const retry = applyNativeOperations(shuffle, sceneOperations(harmony("a", { swing: .66, grid: "8th" }), shuffle));
+    expect(materializedNotes(retry, "keys")[1]?.startTick).toBe(600);
+    const straight = applyNativeOperations(shuffle, sceneOperations(harmony("b", "groove"), shuffle));
+    expect(materializedNotes(straight, "keys")[1]?.startTick).toBe(8 * 3840 + 480);
+  });
+
   it("projects the same groove onto Beatbox8 as two reusable step patterns", async () => {
     const doc = room();
     const ops = compileDrumGroove(groove({ partId: "steps", style: "four-on-the-floor", bars: 2 }), doc);

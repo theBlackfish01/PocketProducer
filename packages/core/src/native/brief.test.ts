@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { captureNativeBrief, emptyNativeBrief, jobNativeBrief, nativeBriefChecks, nativeBriefPreservation, resolveBriefSection } from "./brief.js";
 import { applyNativeOperations } from "./model.js";
+import { editPassage } from "./passage-edits.js";
 import { assertNativeModelCompletion, nativeCompletionIssues, seedNativeDocument } from "./producer.js";
 import { briefKeep, briefRole, briefSection, capturedBrief } from "../test-support.js";
 import { buildReference, getTemplateReference } from "./starter-references.js";
@@ -508,8 +509,23 @@ it("can thin Counterweight's Drop hats when the kick and snare must stay", () =>
   }, score);
   expect(brief.roles).toMatchObject([{ kind: "change", section: { sectionId: "s2" }, reduceDensity: true }]);
   expect(nativeBriefPreservation(brief, score).namedParts.map(p => p.id)).toEqual(["bass"]);
-  expect(brief.guidance.map(g => g.quote)).toEqual([keep, outside]);
+  expect(brief.drumKeeps?.map(k => [k.sectionId, k.pitches])).toEqual([
+    ["s2", [35, 36, 38, 40]], ...["s1", "s3", "s4", "s5"].map(id => [id, [42, 44, 46]])
+  ]);
+  expect(brief.guidance).toEqual([]);
   expect(brief.rejected).toEqual([]);
+
+  const thinned = applyNativeOperations(score, editPassage(score, "s2", { kind: "thin", partIds: ["drums"] }));
+  expect(nativeCompletionIssues(thinned, brief, "revision", [], score)).toEqual([]);
+  const motif = thinned.motifs.find(m => m.partId === "drums" && thinned.parts.find(p => p.id === "drums")!.placements.some(p =>
+    p.motifId === m.id && p.startTick === score.sections[1]!.startBar * 3840) && m.notes.some(n => n.pitch === 36))!;
+  const lost = applyNativeOperations(thinned, [{ kind: "replaceMotif", motif: { ...motif, notes: motif.notes.filter(n => n !== motif.notes.find(hit => hit.pitch === 36)) } }]);
+  expect(nativeCompletionIssues(lost, brief, "revision", [], score)).toContain("Requested drum hits changed in Drop: " + keep);
+  const inKit = "Keep the kick and snare in the kit unchanged";
+  const narrow = capturedBrief(inKit + ". " + change, { roles: [briefRole("preserve", "drums", inKit, "Drop"), briefRole("change", "drums", change, "Drop", true)] }, score);
+  expect(narrow.rejected).toEqual([]);
+  expect(narrow.drumKeeps?.[0]?.pitches).toEqual([35, 36, 38, 40]);
+  expect(nativeCompletionIssues(thinned, narrow, "revision", [], score)).toEqual([]);
 
   for (const all of ["Keep the whole kit unchanged, including the kick and snare", "Keep the entire backing unchanged, including the snare"]) {
     const locked = capturedBrief(all, { roles: [briefRole("preserve", "drums", all)] }, score);
@@ -519,6 +535,21 @@ it("can thin Counterweight's Drop hats when the kick and snare must stay", () =>
   separate.parts.find(p => p.id === "drums")!.name = "Kick";
   const one = capturedBrief("Keep the Kick unchanged", { keep: [briefKeep("Keep the Kick unchanged", { partId: "drums" })] }, separate);
   expect(nativeBriefPreservation(one, separate).namedParts.map(p => p.id)).toEqual(["drums"]);
+});
+
+it("grounds the two observed shortened quotes only in matching source words", () => {
+  const bell = { ...briefRole("required", "lead", "a bell hook"), melodyInstrument: "bell" };
+  const found = capturedBrief("Return to the bell hook for a clear ending.", { roles: [bell] });
+  expect(found.roles[0]?.quote).toBe("the bell hook");
+  expect(found.rejected).toEqual([]);
+  for (const direction of ["Avoid the bell hook.", "Return to the bell hook, then replace the bell hook.", "Return to the synth hook."])
+    expect(capturedBrief(direction, { roles: [bell] }).rejected).toHaveLength(1);
+  const score = buildReference(getTemplateReference("trap-v1"));
+  const keys = { keep: [briefKeep("keys ... as written", { partId: "keys" })] };
+  const clause = "Keep the sliding 808, keys and both melodic parts as written";
+  expect(capturedBrief(clause + ".", keys, score).keep[0]?.quote).toBe(clause);
+  for (const direction of ["Keep the keys out of the way, leave the bass as written.", "Keep the keys. Leave the bass as written.", "Keep the bass and not the keys as written."])
+    expect(capturedBrief(direction, keys, score).rejected).toHaveLength(1);
 });
 
 

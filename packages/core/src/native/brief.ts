@@ -3,6 +3,7 @@ import { z } from "zod";
 import { canonicalHash } from "../domain/hash.js";
 import { containsWords, words, writtenNumbers } from "../domain/words.js";
 import type { NativeDocument } from "./model.js";
+import { keptDrumPitches } from "./brief-drum-voices.js";
 
 // The user's direction becomes hard checks only through a captured, validated
 // interpretation: each item quotes the user's own words and names real document
@@ -64,6 +65,7 @@ export const nativeBriefSchema = z.object({
   baseRevisionId: z.uuid().nullable(),
   targetSectionId: z.string().max(64).nullable(),
   ...briefItems,
+  drumKeeps: z.array(z.object({ partId: z.string().max(64), sectionId: z.string().max(64).nullable(), pitches: z.array(z.int().min(0).max(127)).min(1).max(32), quote }).strict()).max(48).optional(),
   guidance: z.array(noted).max(storedLimit),
   rejected: z.array(noted).max(storedLimit)
 }).strict();
@@ -151,7 +153,7 @@ For a new piece, capture both who plays a hook and whether it requires its own p
 Requests to add or develop transitions, risers, fills or endings belong in guidance: they can use existing instruments and do not require a separate FX part. For example, "Return with a clear ending" is guidance about the ending, never a required transitions role. Explicit keep/remove instructions for existing FX parts remain checks.
 - Recognizable identity is guidance, not exact preservation. "Keep the theme recognizable but vary its rhythm/register" must not create keep/preserve checks. Explicit "keep unchanged" still means exact preservation. For conflicting exact keep and change instructions on the same material, explain the conflict.
 - keep: in a revision, a named part or phrase to keep unchanged, using only ids from the document; theme true for "the theme", "the hook" or "the motif" without a specific phrase.
-Keeping individual sounds within a drum kit is guidance. A named, separate kick or snare track can use its own part ID. A selected starting arrangement already has parts to keep.
+For named drum sounds to keep, use keep with the kit part ID and the exact voice names in the quote. For "the other sections", supply one item per applicable section ID. Keep a dedicated kick or snare track by its own ID. A selected template already has parts. Copy a coordinated list in full for each named part; never shorten quotes with ellipses or change their articles.
 - construction: shared-parallel-drums, sidechain, automation (changing controls), rise (a build, lift or upswing), shorter-ambience (shorter reverb or delay tails).
 - section: an existing section by its document id; for a new piece, the section name as written; position first or last for "the first/opening" or "the last/final" section. Use null for the whole piece.
 Bar ranges that say where a note or change applies ("Bass (bars 5-6): sparser", "in bars 13 and 15") are scope, not a section's length or span: never put them in sections, and put them in guidance unless the direction asks to resize a section.
@@ -289,14 +291,30 @@ function explicitRoleExclusion(quote: string, role: BriefRole): boolean {
   return new RegExp(`\\b(?:no|without|remove|exclude|omit|avoid|drop|eliminate|mute|leave out|do not use|don't use)\\s+(?:(?:the|all|any|existing|current)\\s+)?(?:(?:${roles})(?:\\s*,?\\s*(?:or|and)\\s+))*(?:${names[role]})\\b`, "i").test(quote);
 }
 
-// A part lock covers every voice on that track. A quoted kick or hat can
-// support a lock on its own named track, but cannot lock a shared drum kit.
-function partialDrumKeep(quote: string, parts: NativeDocument["parts"]): boolean {
-  const subject = words(quote).join(" ").replace(/\b(?:kick|bass) drums?\b/g, "kick").replace(/\bsnare drums?\b/g, "snare");
-  const namedVoice = /(?:^|\b(?:keep|preserve|leave|retain|protect|lock) )(?:(?:the|both|all|its|my|our|these|those|original|existing|current|open|closed|pedal) )*(?:kicks?|snares?|(?:hi ?)?hats?|claps?|toms?|cymbals?|rides?|crash(?:es)?|rimshots?|shakers?)\b/;
-  if (!namedVoice.test(subject)) return false;
-  if (/\b(?:drums?|kits?|percussion)\b/.test(subject)) return false;
-  return parts.some(part => part.role === "percussion" && !containsWords(quote, part.name) && !containsWords(quote, part.id));
+// Recover only source text with an unambiguous match. Missing hard evidence
+// still goes through the normal confirmation flow.
+function articleQuote(direction: string, quote: string): string | undefined {
+  const noun = /^(?:a|an|the) ([a-z]+(?: [a-z]+){1,3})$/i.exec(quote)?.[1];
+  if (!noun) return;
+  const matches = [...direction.matchAll(new RegExp("\\b(?:a|an|the) " + noun + "\\b", "gi"))];
+  if (matches.length !== 1) return;
+  const match = matches[0]!;
+  const clause = direction.slice(0, match.index).split(/[.,;!?\n]/).at(-1)!;
+  if (/\b(?:return to|bring back|add|introduce|include|play|use)\s*$/i.test(clause) &&
+      !/\b(no|not|never|without|avoid|instead|except|remove|omit|exclude|maybe|perhaps|if|don't)\b/i.test(clause)) return match[0];
+}
+
+function expandedKeepQuote(direction: string, quote: string, part?: NativeDocument["parts"][number]): string | undefined {
+  const short = /^([a-z]+(?: [a-z]+){0,2})\s*(?:\.{3}|…)\s*(as written|unchanged)$/i.exec(quote);
+  if (!part || !short || ![part.name, part.id].some(name => containsWords(name, short[1]!))) return;
+  const clauses = direction.split(/[.!?;\n]/).map(clause => clause.trim()).filter(clause =>
+    clause.length <= 400 && /^(?:keep|preserve|retain) /i.test(clause) && clause.toLowerCase().endsWith(" " + short[2]!.toLowerCase()));
+  const matches = clauses.filter(clause => {
+    const objects = clause.replace(/^\w+ /, "").slice(0, -(short[2]!.length + 1)).split(/\s*,\s*|\s+and\s+/i);
+    return objects.some(obj => obj.replace(/^the /i, "").toLowerCase() === short[1]!.toLowerCase()) &&
+      objects.every(obj => /^(?:(?:the|both|sliding|melodic|harmonic|original) )*(?:808s?|keys|piano|bass|leads?|parts?|drums?|strings|pads?|guitars?|synths?|bells?|melodic parts)$/i.test(obj.trim()));
+  });
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 export function captureNativeBrief(raw: unknown, context: BriefContext): NativeBrief {
@@ -306,11 +324,24 @@ export function captureNativeBrief(raw: unknown, context: BriefContext): NativeB
   const reject = (quote: string, reason: string) => { brief.rejected.push({ quote: quote.slice(0, 400), reason }); };
   for (const problem of problems) reject(problem.quote, problem.reason);
   const soften = (quote: string, reason: string) => { brief.guidance.push({ quote: quote.slice(0, 400), reason }); };
-  const softenKitKeep = (quote: string) => {
-    const reason = "Keep these drum sounds while the other kit voices remain editable";
-    if (!brief.guidance.some(item => item.quote === quote && item.reason === reason)) soften(quote, reason);
+  const captureDrumKeep = (quote: string, ref: BriefSectionRef | null, parts: NativeDocument["parts"]) => {
+    const pitches = keptDrumPitches(quote), kits = parts.filter(part => part.role === "percussion");
+    if (!pitches || !kits.length) return false;
+    const named = kits.filter(part => keptDrumPitches(part.name) && containsWords(quote, part.name));
+    if (kits.length === 1 && named.length === 1) return false;
+    const kit = kits.length === 1 ? kits[0] : named.length === 1 && keptDrumPitches(named[0]!.name)?.join() === pitches.join() ? named[0] : undefined;
+    if (!kit || !(kit.device.type === "beatbox8" || (kit.device.type === "gakki" && kit.device.preset)) ||
+        (!ref && /\b(?:other|remaining) sections\b/i.test(quote))) {
+      soften(quote, "Keep the named drum sounds as guidance; the kit or section is ambiguous");
+      return true;
+    }
+    const sectionId = ref?.sectionId ?? context.targetSectionId;
+    const keeps = brief.drumKeeps ??= [];
+    if (!keeps.some(k => k.partId === kit.id && k.sectionId === sectionId && k.pitches.join() === pitches.join()))
+      keeps.push({ quote, partId: kit.id, sectionId, pitches });
+    return true;
   };
-  const written = (quote: string) => containsWords(direction, quote);
+  const written = (quote: string) => /\.{3}|…/.test(quote) ? direction.toLowerCase().includes(quote.toLowerCase()) : containsWords(direction, quote);
   const states = (quote: string, ...values: number[]) => { const found = writtenNumbers(quote); return values.every((value) => found.includes(value)); };
   const notWritten = "These words are not in your direction";
   // In a revision a section must be one section of the selected version, stored
@@ -381,12 +412,13 @@ export function captureNativeBrief(raw: unknown, context: BriefContext): NativeB
   };
   for (const item of proposal.roles) {
     const resolved = section(item.section);
+    if (item.kind === "required" && !written(item.quote)) item.quote = articleQuote(direction, item.quote) ?? item.quote;
     if (!written(item.quote)) reject(item.quote, notWritten);
     else if ("problem" in resolved) reject(item.quote, resolved.problem);
     else if (item.kind === "absent" && !explicitRoleExclusion(item.quote, item.role)) soften(item.quote, "No explicit role removal was verified; retain this as musical guidance");
     else if (item.kind === "preserve" && qualitativeIdentity(item.quote)) soften(item.quote, "Retain recognizable identity while allowing musical development");
     else if (item.kind === "preserve" && !document) soften(item.quote, "Nothing exists yet to keep unchanged");
-    else if (item.kind === "preserve" && item.role === "drums" && document && partialDrumKeep(item.quote, document.parts)) softenKitKeep(item.quote);
+    else if (item.kind === "preserve" && item.role === "drums" && document && captureDrumKeep(item.quote, resolved.ref, document.parts)) continue;
     // A transition is a musical function, not proof that a separate FX voice
     // must exist. Keep its direction without inventing a part-presence gate.
     // Exclusions/protections and already-stored captures remain unchanged.
@@ -426,13 +458,14 @@ export function captureNativeBrief(raw: unknown, context: BriefContext): NativeB
   for (const item of proposal.keep) {
     const resolved = section(item.section);
     const targets = [item.partId !== null, item.motifId !== null, item.theme].filter(Boolean).length;
+    if (item.partId && !written(item.quote)) item.quote = expandedKeepQuote(direction, item.quote, document?.parts.find(part => part.id === item.partId)) ?? item.quote;
     if (!written(item.quote)) reject(item.quote, notWritten);
     else if (qualitativeIdentity(item.quote)) soften(item.quote, "Retain recognizable identity while allowing musical development");
     else if (!document) soften(item.quote, "Nothing exists yet to keep unchanged");
     else if ("problem" in resolved) reject(item.quote, resolved.problem);
     else if (targets !== 1) reject(item.quote, "Name one part or phrase to keep");
     else if (item.partId && !document.parts.some((part) => part.id === item.partId)) reject(item.quote, "This arrangement has no part by that name");
-    else if (item.partId && partialDrumKeep(item.quote, document.parts.filter(part => part.id === item.partId))) softenKitKeep(item.quote);
+    else if (item.partId && captureDrumKeep(item.quote, resolved.ref, document.parts.filter(part => part.id === item.partId))) continue;
     else if (item.motifId && !document.motifs.some((motif) => motif.id === item.motifId)) reject(item.quote, "This arrangement has no phrase by that name");
     else brief.keep.push({ ...item, section: resolved.ref });
   }
@@ -463,6 +496,7 @@ export function nativeBriefChecks(brief: NativeBrief, document?: NativeDocument 
     ...(brief.meter ? [`${brief.meter.numerator}/${brief.meter.denominator} meter`] : []),
     ...brief.sections.map((item) => item.startBar !== null && item.endBar !== null ? `${briefSectionLabel(item.section, document)} at bars ${item.startBar}–${item.endBar}` : `${item.bars}-bar ${briefSectionLabel(item.section, document)}`),
     ...brief.chordProgressions.map((item) => `Chords ${item.chords.join("–")}`),
+    ...(brief.drumKeeps ?? []).map(item => item.quote + (item.sectionId ? " (" + (document?.sections.find(section => section.id === item.sectionId)?.name ?? item.sectionId) + ")" : "")),
     ...brief.roles.map((rule) => `${verbs[rule.kind]} ${briefRoleRules[rule.role].label}${rule.melodyInstrument ? ` (may be played by ${rule.melodyInstrument})` : ""}${rule.reduceDensity ? " (fewer notes)" : ""}${where(rule.section)}`),
     ...brief.keep.map((item) => `Keep unchanged: ${item.partId ? document?.parts.find((part) => part.id === item.partId)?.name ?? item.partId : item.motifId ? document?.motifs.find((motif) => motif.id === item.motifId)?.name ?? item.motifId : "the theme"}${where(item.section)}`),
     ...brief.construction.map((item) => ({ "shared-parallel-drums": "Shared parallel drum processing", sidechain: "Sidechain routing", automation: "Changing controls", rise: "A rise or build", "shorter-ambience": "Shorter reverb or delay tails" })[item.kind])

@@ -40,9 +40,13 @@ export function starterSuggestions(direction: string, brief: Pick<NativeBrief, "
     ["bossa-nova-v1", /\b(bossa(?: nova)?)\b/i, "anticipated plucked chords and a lilting bass"],
     ["tidal-ambient-v1", /\b(ambient|soundscape|drone)\b/i, "a drumless four-beat bed with slowly unfolding chords"]
   ] as const;
+  const style = "(?:" + styles.map(([, pattern]) => pattern.source).join("|") + ")";
+  const excluded = new RegExp("\\b(?:no|not|without|avoid|omit|exclude|(?:do not|don't) (?:use|include))\\s+(?:any |the )?" + style +
+    "(?:(?:\\s*,\\s*(?:(?:or|and)\\s+)?|\\s+(?:or|and)\\s+)(?:any |the )?" + style + ")*", "gi");
+  const requested = direction.replace(excluded, " ");
   return styles.filter(([id, pattern]) => {
     const beats = palette[id].beats;
-    return pattern.test(direction) && (!brief?.meter || (brief.meter.numerator === beats && brief.meter.denominator === 4)) &&
+    return pattern.test(requested) && (!brief?.meter || (brief.meter.numerator === beats && brief.meter.denominator === 4)) &&
       !(palette[id].kit ? role("absent", "drums") : role("required", "drums"));
   }).slice(0, 2).map(([id, , reason]) => arrangementTemplates.find(t => t.foundationId === id)!.id + " (" + reason + ")");
 }

@@ -1,6 +1,7 @@
 // Authoring only. Bake reference performances into static media for the picker.
 // No part of this program is loaded by the application or worker.
 import { spawnSync } from "node:child_process";
+import { subBass } from "./template-sub-bass.js";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
@@ -57,33 +58,7 @@ function pitched(track: Float32Array, start: number, held: number, pitch: number
     track[start + i]! += level * amplitude * color(voice, t * tau * frequency, t);
   }
 }
-// Keep one oscillator for this legato part. Only overlapping notes bend
-// into their successor, following the written performance and patch glide.
-function subBass(track: Float32Array, notes: ReturnType<typeof materializedNotes>, secondsPerTick: number, glideMs: number) {
-  const framesPerTick = secondsPerTick * rate;
-  const glideFrames = Math.max(1, Math.round(glideMs * rate / 1000));
-  let phase = 0, hz = 0, targetHz = 0, ratio = 1, glideEnd = 0;
-  let gain = 0, velocity = 0, release = 0;
-  let next = 0, onset = Math.round((notes[0]?.startTick ?? Infinity) * framesPerTick);
-  const attack = 1 - Math.exp(-1 / (.004 * rate)), decay = 1 - Math.exp(-1 / (.034 * rate));
-  for (let frame = 0; frame < track.length; frame++) {
-    if (frame === onset) {
-      const note = notes[next++]!;
-      targetHz = 440 * 2 ** ((note.pitch - 69) / 12);
-      const legato = frame < release;
-      if (!legato) hz = targetHz;
-      ratio = legato ? (targetHz / hz) ** (1 / glideFrames) : 1;
-      glideEnd = legato ? frame + glideFrames : frame;
-      release = Math.round((note.startTick + note.durationTicks) * framesPerTick);
-      velocity = .78 * note.velocity ** 1.4;
-      onset = Math.round((notes[next]?.startTick ?? Infinity) * framesPerTick);
-    }
-    hz = frame < glideEnd ? hz * ratio : targetHz;
-    phase = (phase + tau * hz / rate) % tau;
-    gain += frame < release ? (velocity - gain) * attack : -gain * decay;
-    track[frame] = gain * Math.tanh(1.45 * Math.sin(phase));
-  }
-}
+
 function drum(track: Float32Array, start: number, pitch: number, style: StarterFamilyId, controls: Record<string, number>) {
   const rim = style === "bossa-nova-v1";
   const level = .83 * (pitch === 36 ? controls["bassdrum.gain"] ?? 1 : pitch === 38 ? controls["snaredrum.gain"] ?? 1 : 1);
@@ -133,7 +108,7 @@ function mix(score: NativeDocument, id: StarterFamilyId) {
     const [bass, keys, lead, answer] = voices[id];
     const voice = part.id === "bass" ? bass : part.id === "keys" ? keys : part.id === "lead" ? lead : answer;
     const notes = materializedNotes(score, part.id);
-    if (voice === "808") subBass(track, notes, secondsPerTick, part.device.parameters.glideMs!);
+    if (voice === "808") subBass(track, notes, secondsPerTick, part.device.parameters.glideMs!, rate);
     else for (const note of notes) {
       const start = Math.round(note.startTick * secondsPerTick * rate);
       if (part.role === "percussion") drum(track, start, note.pitch, id, part.device.parameters);

@@ -1,5 +1,15 @@
 # Live implementation status
 
+## Counterweight follow-up — 2026-12-04
+
+The five review reproductions below now have regression coverage. New captures can preserve the played hits of named kit voices in specific sections while editing other voices. Previous captures retain their original checks. The interpreter requests verbatim lists, and the server can recover the two observed shortened quotations from unambiguous source text. A later scene that asks to follow an existing expressive kit receives a correctable request for its swing and grid. Starter discovery skips explicitly excluded styles. The offline monophonic preview renderer consumes coincident attacks without losing later notes. The current Counterweight preview has no such attacks.
+
+The five-slot Beatbox8 limit still applies. A section edit can use an available pattern and reports when no safe change fits.
+
+Release verification passed 396 unit checks, all 221 integration checks in a single run, 24 application journeys, 38 visual journeys and three hosted-mode journeys. TypeScript, ESLint, the production web build and static course checks passed. The protected-hit sweep across 55 template sections had 33 valid edits and 22 expected refusals. Desktop and phone screenshots showed Counterweight reachable at the end of the picker.
+
+The December 4 local Luna check captured 11 requirements with no confirmation. On the six-bar Drop edit the next reservation exceeded the test's $0.05 cap. The normal Continue action resumed the same two recorded steps and saved an immutable version under the original limit. Total measured spend including interpretation was $0.024210 with zero outstanding liability. The saved score matched the previously verified version. Drop hats went from 22 to 18, every other drum hit and all four pitched parts were preserved, and the rebuilt picker MP3 was byte-identical to the shipped recording. Private receipts and score comparisons are in `.local/reviews/counterweight-qa/`.
+
 ## Counterweight, scene recovery and quality checks — 2026-12-04
 
 Counterweight is a 20-bar G minor trap arrangement at 144 BPM, with a five-part editable score, a melody-free foundation and a 35-second picker preview. All eight previously selectable scores and the original editions retained their music hashes. All nine scores and foundations passed offline Nexus validation. Two private QA copies, the new performance and a matched control, reopened with the expected SDK structure. Both played in Studio with active output meters. The level-matched reference recordings use the offline instruments. An auditory comparison of the actual Studio mixes is still open.

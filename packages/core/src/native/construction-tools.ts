@@ -226,7 +226,7 @@ export const nativeSceneSchema = z.object({
   patterns: z.array(compactPattern).max(24).default([]).describe("[startTick,durationTicks,pitch,velocity]. Root familyId omitted or own id. Derived patterns reference parent and its family."),
   placements: z.array(z.object({ partId: id, placement: nativeDocumentSchema.shape.parts.element.shape.placements.unwrap().element })).max(48).default([]),
   harmony: z.array(chordProgressionBody.extend({
-    feel: z.union([nativeFeelSchema, z.literal("groove")]).optional().describe("groove follows the drum swing/grid in each section; omit for straight or specify your own feel")
+    feel: z.union([nativeFeelSchema, z.literal("groove")]).optional().describe("groove follows same-scene drums; for earlier drums specify swing/grid or omit for straight")
   })).max(6).default([]).describe("Voice chords on silent parts. Solo keys: write chords first, then place the melody on the same part in a second scene with no parts declaration."),
   grooves: z.array(drumGrooveBody).max(4).default([]).describe("Kit grooves with section fills."),
   space: z.enum(["room", "hall"]).optional().describe("Shared reverb by role."),
@@ -322,6 +322,15 @@ export function sceneOperations(raw: unknown, document?: NativeDocument): Native
   const add = (compiled: NativeOperation[]) => { if (!compiled.length) return; extra.push(...compiled); projected = applyNativeOperations(projected, compiled); };
   const feels = args.harmony.some(progression => progression.feel === "groove") ? grooveFeels(args.grooves, projected) : undefined;
   for (const { feel, ...progression } of args.harmony) {
+    if (feel === "groove") for (const sectionId of progression.sectionIds) {
+      if (feels?.has(sectionId)) continue;
+      const section = projected.sections.find(value => value.id === sectionId);
+      if (!section) continue; // The progression compiler reports unknown sections.
+      const ticks = barTicks(projected);
+      if (projected.parts.some(part => part.role === "percussion" && part.device.type === "gakki" && part.device.preset &&
+          materializedNotes(projected, part.id).some(note => note.startTick >= section.startBar * ticks && note.startTick < section.endBar * ticks)))
+        throw invalid("The drum groove in " + section.name + " was written earlier", "Set harmony feel to explicit swing and grid, or omit feel for straight timing.");
+    }
     add(feel === "groove"
       ? compileChordProgression(progression, projected, feels)
       : compileChordProgression({ ...progression, feel }, projected));

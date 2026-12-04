@@ -83,6 +83,9 @@ describe("original arrangement starters", () => {
     expect(starterSuggestions("A skipping UK garage instrumental", null)[0]).toContain("two-step-v1");
     expect(starterSuggestions("A slow one-drop instrumental", null)[0]).toContain("dub-v1");
     expect(starterSuggestions("A restrained half-time trap beat", null)[0]).toContain("trap-v1");
+    for (const direction of ["Write a bossa nova instrumental. No trap or 808s.", "No trap, use bossa nova", "Bossa nova without any trap, phonk or 808s"])
+      expect(starterSuggestions(direction, null)).toEqual([expect.stringContaining("bossa-nova")]);
+    expect(starterSuggestions("No vocals and a trap groove", null)[0]).toContain("trap-v1");
     expect(starterSuggestions("French house with some neo-soul and a waltz feel", null)).toHaveLength(2);
     expect(starterSuggestions("Unmetered solo piano inspired by disco", null)).toEqual([]);
     expect(starterSuggestions("French house", { meter: { numerator: 7, denominator: 8, quote: "7/8" }, roles: [] })).toEqual([]);

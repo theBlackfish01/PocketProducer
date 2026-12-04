@@ -86,6 +86,12 @@ function automationBaseline(part: NativeDocument["parts"][number], target: strin
   return [...part.effects, ...(part.parallel?.effects ?? [])].find((effect) => effect.id === effectId)?.parameters.feedbackFactor ?? null;
 }
 
+function notesInWindow(notes: NativeNote[], start: number, end: number, pitches?: number[]) {
+  return notes.filter(note => (!pitches || pitches.includes(note.pitch)) && note.startTick < end && note.startTick + note.durationTicks > start)
+    .map(note => ({ startTick: Math.max(start, note.startTick), durationTicks: Math.min(end, note.startTick + note.durationTicks) - Math.max(start, note.startTick), pitch: note.pitch, velocity: note.velocity }))
+    .sort((a, b) => a.startTick - b.startTick || a.pitch - b.pitch || a.durationTicks - b.durationTicks || a.velocity - b.velocity);
+}
+
 function sameSectionPart(before: NativeDocument, after: NativeDocument, partId: string, start: number, end: number, visited = new Set<string>()): boolean {
   if (visited.has(partId)) return false;
   visited = new Set(visited).add(partId);
@@ -112,7 +118,7 @@ function sameSectionPart(before: NativeDocument, after: NativeDocument, partId: 
     if (group.sidechainFromPartId && !sameSectionPart(before, after, group.sidechainFromPartId, start, end, visited)) return false;
     groupId = group.parentId;
   }
-  const notes = (document: NativeDocument) => materializedNotes(document, partId).filter((note) => note.startTick < end && note.startTick + note.durationTicks > start).map((note) => ({ startTick: Math.max(start, note.startTick), durationTicks: Math.min(end, note.startTick + note.durationTicks) - Math.max(start, note.startTick), pitch: note.pitch, velocity: note.velocity })).sort((a, b) => a.startTick - b.startTick || a.pitch - b.pitch || a.durationTicks - b.durationTicks);
+  const notes = (document: NativeDocument) => notesInWindow(materializedNotes(document, partId), start, end);
   if (canonicalHash(notes(before)) !== canonicalHash(notes(after)) || !automationInsideEqual(old.automation, next.automation, start, end, (target) => automationBaseline(old, target))) return false;
   type ClipSegment = { unsupported?: string; resource?: string; startTick?: number; durationTicks?: number; sourceStartSeconds?: number; gain?: number; playbackRate?: number; stretchMode?: "resample" | "preservePitch" | null; pitchShiftSemitones?: number };
   const clips = (document: NativeDocument, part: typeof old): ClipSegment[] => [...part.sourceRegions, ...(part.libraryRegions ?? [])].flatMap((region): ClipSegment[] => {
@@ -224,6 +230,20 @@ export function nativeCompletionIssues(document: NativeDocument, brief: NativeBr
     if (rule.kind !== "absent" && !present) issues.push(`Requested ${rule.label} has no constructed material in ${section.name}`);
   }
   if (base && (mode === "revision" || nativeHasMaterial(base))) {
+    const beforeHits = new Map<string, NativeNote[]>(), afterHits = new Map<string, NativeNote[]>();
+    for (const keep of brief.drumKeeps ?? []) {
+      const section = base.sections.find(value => value.id === keep.sectionId);
+      const events = (candidate: NativeDocument, cache: Map<string, NativeNote[]>) => {
+        const scope = candidate.sections.find(value => value.id === keep.sectionId);
+        if (keep.sectionId && !scope) return null;
+        if (!cache.has(keep.partId)) cache.set(keep.partId, materializedNotes(candidate, keep.partId));
+        const ticks = barTicks(candidate);
+        return notesInWindow(cache.get(keep.partId)!, scope ? scope.startBar * ticks : 0, scope ? scope.endBar * ticks : Infinity, keep.pitches);
+      };
+      const next = document.parts.find(part => part.id === keep.partId);
+      if (next?.role !== "percussion" || !(next.device.type === "beatbox8" || (next.device.type === "gakki" && next.device.preset)) || canonicalHash(events(base, beforeHits)) !== canonicalHash(events(document, afterHits)))
+        issues.push("Requested drum hits changed" + (section ? " in " + section.name : "") + ": " + keep.quote);
+    }
     const resolution = nativeBriefPreservation(brief, base, targetSectionId);
     issues.push(...resolution.unresolved);
     for (const part of resolution.namedParts) {
@@ -1095,7 +1115,7 @@ Root motif familyId equals its own id (or omit it); derived motifs reference the
       ...(input.targetSectionId ? { section: analyzeNativeSection(input.session.initialDocument, input.targetSectionId, input.targetPartId) } : {}),
       ...(targetPart ? { part: { id: targetPart.id, name: targetPart.name, role: targetPart.role, device: targetPart.device.type, notes: targetPart.notes.length, placements: targetPart.placements.length, motifs: input.session.initialDocument.motifs.filter((motif) => motif.partId === targetPart.id).map((motif) => ({ id: motif.id, name: motif.name, notes: motif.notes.length })) } } : {})
     } : null;
-    const preloaded = `Craft: choose key, chords, pocket and ending from the direction or selected score. In free scenes write chord symbols and kit grooves; use harmony feel:"groove" to share the drums' timing, or specify an intentional contrast. Develop a returning phrase in key (diatonicSteps). Give parts distinct sounds, leave space around the hook, and change register, rhythm or density at an arrival. Address clear pitch clashes; weigh other score findings against the brief.\n\nSkill summaries:\n${skills.join("\n")}\n\nLocal recipes (scene part's recipe; read_native_recipe for settings):\n${recipes}\n\n${drumAdvice}${targetMaterial && Object.keys(targetMaterial).length ? `\n\nTargeted material before your edit (inspected for you on the base version): ${bounded(targetMaterial)}` : ""}`;
+    const preloaded = `Craft: choose key, chords, pocket and ending from the direction or selected score. In free scenes write chord symbols and kit grooves; harmony feel:"groove" follows same-scene drums; use explicit swing/grid for earlier drums. Develop a returning phrase in key (diatonicSteps). Give parts distinct sounds, leave space around the hook, and change register, rhythm or density at an arrival. Address clear pitch clashes; weigh other score findings against the brief.\n\nSkill summaries:\n${skills.join("\n")}\n\nLocal recipes (scene part's recipe; read_native_recipe for settings):\n${recipes}\n\n${drumAdvice}${targetMaterial && Object.keys(targetMaterial).length ? `\n\nTargeted material before your edit (inspected for you on the base version): ${bounded(targetMaterial)}` : ""}`;
     const starterGuidance = new HumanMessage({ id: `native-starter-guidance:${input.session.job.attemptId ?? input.session.job.id}`, content: preloaded });
     const candidates = input.mode === "generation" && !input.session.applied.length ? starterSuggestions(input.direction, brief) : [];
     const recommendation = selected ? "The user selected " + selected.title + ". Its score is loaded. Edit the requested parts or sections in place. Keep its hook, pocket, chords and patches where they fit. Reharmonize or rebuild when the direction calls for it." : candidates.length ? "Optional first-scene starters: " + candidates.join(" or ") +
