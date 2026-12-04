@@ -30,6 +30,7 @@ export function starterSuggestions(direction: string, brief: Pick<NativeBrief, "
     brief?.roles.some(r => r.kind === kind && r.role === name && !r.section && !r.reduceDensity);
   if (role("absent", "bass") || role("absent", "harmony")) return [];
   const styles = [
+    ["trap-v1", /\b(trap|hoodtrap|phonk|808s?)\b/i, "half-time kit, sustained 808 and occasional legato slides"],
     ["two-step-v1", /\b(uk garage|2[- ]step|two[- ]step)\b/i, "skipping sub bass with swung chord replies"],
     ["dub-v1", /\b(dub reggae|one[- ]drop|dub)\b/i, "one-drop drums and offbeat chords"],
     ["french-house-v1", /\b(french[- ]house|synth[- ]?disco|disco|filter(ed)? house|octave bass)\b/i, "clipped chord stabs and octave bass between kick hits"],
@@ -98,6 +99,9 @@ const tideBass: Attack[] = [[120, 3020, .61]];
 const tideKeys: Attack[] = [[252, 3020, .55]];
 
 const palette = {
+  "trap-v1": { beats: 4, tempo: 144, bass: "legato-808", keys: "bright-stabs", lead: "glass-bell", kit: "dry-step-kit", names: ["Sliding 808", "Muted keys", "Hanging bell", "Half-time kit"],
+    bassFigure: [[240,1810,.88],[2640,810,.74]], keysFigure: [[960,470,.63],[3130,215,.46]],
+    drumBars: { ...houseKit, open: [[0],[],[12],[]], pocket: [[0,10],[8],[2,6,14],[]], lift: [[0,7,11],[8],[0,4,6,10,13,15],[14]] } },
   "two-step-v1": { beats: 4, tempo: 132, bass: "sub-round", keys: "bright-stabs", lead: "pluck-arp", kit: "dry-step-kit", names: ["Skipping sub", "Chopped keys", "Signal pluck", "Switch kit"],
     bassFigure: [[0,660,.85],[1260,360,.68],[2184,540,.80],[3150,240,.64,1]], keysFigure: [[575,140,.68],[1535,215,.57],[2480,145,.73],[3440,190,.61]],
     drumBars: { ...brokenKit, pocket: [[0,10],[4,12],[2,6,9,14],[]], lift: [[0,7,10],[4,12],[2,6,11,14],[9]] } },
@@ -132,7 +136,7 @@ export function arrangeStarter(input: Starter, structure: Structure, requestedMe
   const cycle = input.chords.map(parse);
   const landing = parse(input.landing);
   const chords = Array.from({ length: structure.bars }, (_, i) => i === structure.bars - 1 ? landing : cycle[i % cycle.length]!);
-  const bassLine = bassRootLine(chords.map(c => c.bass), 36, 51);
+  const bassLine = family === "trap-v1" ? bassRootLine(chords.map(c => c.bass), 28, 43) : bassRootLine(chords.map(c => c.bass), 36, 51);
   const voicings = voiceProgression(chords, { register: spacious ? [54, 78] : [53, 77], voices: 4, style: spacious ? "open" : "close", extensions: "as-written" });
   const bass = voice("bass", sound.names[0], "bass", sound.bass, spacious ? .54 : .71, 0);
   const keys = voice("keys", sound.names[1], "harmony", sound.keys, spacious ? .50 : .52, -.13);

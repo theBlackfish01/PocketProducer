@@ -148,7 +148,7 @@ it("isolates version ratings and reports saved music separately from accepted co
     expect((await call(query,b)).status).toBe(403);
     const report = await (await call(query,a)).json();
     expect(report.metrics).toMatchObject({active_accounts:1,first_active_accounts:1,completed_generations:1,saved_generations:1,completed_revisions:1,saved_revisions:0,median_seconds:60,copy_requests:1,verified_copies:0,thumbs_down:1,rated_percent:100,site_browser_estimate:null});
-    expect(report.ratings).toHaveLength(1);
+    expect(report.ratings).toEqual([{job_id:job,vote:"down",reason:"Arrangement",comment:"Outro felt long."}]);
     expect((await (await call(query.replace("internal","other"),a)).json()).metrics.active_accounts).toBe(0);
     await pool.query("INSERT INTO job_event(job_id,sequence,event_type,payload) VALUES($1,1,'succeeded',$2)",[copy,{synchronization:"verified",nativeRevisionId:revision}]);
     await pool.query("UPDATE job SET state='succeeded' WHERE id=$1",[copy]);

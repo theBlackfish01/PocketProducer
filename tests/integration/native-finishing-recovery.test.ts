@@ -55,7 +55,7 @@ async function prepared(profile: "standard" | "extended" = "standard", model = "
   return { job, session };
 }
 
-it.each(["tidal-ambient-v1", "tidal-ambient-v2"])("saves the selected %s score unchanged without invoking a model when no customization was requested", async (id) => {
+it.each(["tidal-ambient-v1", "tidal-ambient-v2", "trap-v1"])("saves the selected %s score unchanged without invoking a model when no customization was requested", async (id) => {
   const project = await createProject(owner, "Template as written");
   const selected = findArrangementTemplate(id)!;
   const direction = templateStartingDirection(selected);
@@ -98,6 +98,33 @@ it("binds the brief to the chosen template and edits its real score through the 
   const replay = new NativeToolSession(claimed, seedNativeDocument(direction), true, createNativeLibrary(null));
   await replay.replay();
   expect(nativeMusicHash(replay.document)).toBe(nativeMusicHash(current));
+});
+
+it("saves and replays a Drop hat edit from a checked Counterweight direction", async () => {
+  const project = await createProject(owner, "Counterweight hat edit");
+  const templateId = "trap-v1";
+  const original = buildReference(starterReferences.find(ref => ref.id === templateId)!);
+  const direction = "Thin the hats in the Drop. Keep the kick and snare.";
+  const checked = await interpretNativeDirection(owner, project.id, randomUUID(), { direction, templateId, expectedHeadId: null }, scriptedBrief({
+    roles: [briefRole("change", "drums", "Thin the hats in the Drop", "Drop", true), briefRole("preserve", "drums", "Keep the kick and snare", "Drop")]
+  }));
+  expect(checked.rejected).toEqual([]);
+  const made = await createNativeJob({ ownerId: owner, projectId: project.id, kind: "native-generation", idempotencyKey: randomUUID(), expectedHeadId: null,
+    request: { direction, model: "gpt-6-luna", templateId, interpretationId: checked.interpretationId } });
+  await dispatchOutbox();
+  const job = (await claimJobById(made.id, "counterweight-drum-edit"))!;
+  const producer = fakeModel().respondWithTools([{ name: "record_native_plan", args: {
+    ...plan, intent: direction, sections: original.sections.map(s => ({ name: s.name, purpose: s.intent }))
+  } }]).respondWithTools([{ name: "edit_native_passage", args: { stepKey: "drop-hats", sectionId: "s2", edit: { kind: "thin", partIds: ["drums"] } } }])
+    .respondWithTools([{ name: "finish_native_arrangement", args: {} }]);
+  await processJob(job, { scriptedModel: producer, scriptedReviewer: fakeModel().respond(good()), library: createNativeLibrary(null) });
+  expect(await jobSnapshot(owner, job.id)).toMatchObject({ state: "succeeded" });
+  const saved = (await nativeSnapshot(owner, project.id)).current!.document;
+  expect(materializedNotes(saved, "drums").length).toBeLessThan(materializedNotes(original, "drums").length);
+  expect((await loadNativeSteps(job.id)).map(s => s.key)).toEqual(["template-trap-v1", "drop-hats"]);
+  const replay = new NativeToolSession(job, seedNativeDocument(direction), true, createNativeLibrary(null));
+  await replay.replay();
+  expect(nativeMusicHash(replay.document)).toBe(nativeMusicHash(saved));
 });
 
 it("returns first actionable findings before explicit best-effort acceptance, without another review", async () => {

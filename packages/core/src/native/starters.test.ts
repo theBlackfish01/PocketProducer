@@ -82,6 +82,7 @@ describe("original arrangement starters", () => {
   it("suggests at most two fitting starters, respecting a captured meter and whole-piece absences", () => {
     expect(starterSuggestions("A skipping UK garage instrumental", null)[0]).toContain("two-step-v1");
     expect(starterSuggestions("A slow one-drop instrumental", null)[0]).toContain("dub-v1");
+    expect(starterSuggestions("A restrained half-time trap beat", null)[0]).toContain("trap-v1");
     expect(starterSuggestions("French house with some neo-soul and a waltz feel", null)).toHaveLength(2);
     expect(starterSuggestions("Unmetered solo piano inspired by disco", null)).toEqual([]);
     expect(starterSuggestions("French house", { meter: { numerator: 7, denominator: 8, quote: "7/8" }, roles: [] })).toEqual([]);
@@ -113,6 +114,30 @@ describe("original arrangement starters", () => {
     expect(() => applyNativeOperations(locked, editPassage(locked, section.id, { kind: "thin", partIds: ["keys"] }))).toThrow(/protected/i);
     await validateNativeOffline(after);
   });
+  it("thins the Drop hats in a full five-slot kit and preserves the shared turnaround", async () => {
+    const before = buildReference(starterReferences.find(item => item.id === "trap-v1")!);
+    const drop = before.sections.find(section => section.name === "Drop")!;
+    const edit = { kind: "thin" as const, partIds: ["drums"] };
+    const operations = editPassage(before, drop.id, edit);
+    const after = applyNativeOperations(before, operations);
+    const bar = barTicks(before);
+    const targetHat = (n: ReturnType<typeof materializedNotes>[number]) =>
+      n.startTick >= drop.startBar * bar && n.startTick < drop.endBar * bar && [42, 44, 46].includes(n.pitch);
+    const original = materializedNotes(before, "drums"), changed = materializedNotes(after, "drums");
+    expect(changed.filter(targetHat).length).toBeLessThan(original.filter(targetHat).length);
+    expect(changed.filter(n => !targetHat(n))).toEqual(original.filter(n => !targetHat(n)));
+    expect(after.parts).toEqual(before.parts);
+    expect(after.motifs.filter(m => m.id !== "kit-pocket")).toEqual(before.motifs.filter(m => m.id !== "kit-pocket"));
+    expect(after.motifs.filter(m => m.partId === "drums")).toHaveLength(5);
+    expect(editPassage(before, drop.id, edit)).toEqual(operations);
+    await validateNativeOffline(after);
+
+    const shared = structuredClone(before);
+    const later = shared.parts.find(p => p.id === "drums")!.placements.find(p => p.motifId === "kit-lift")!;
+    later.motifId = "kit-pocket";
+    expect(() => editPassage(shared, drop.id, edit)).toThrow(/five drum slots/);
+  });
+
   it("restores a placed kit pattern for two bars without changing surrounding hits or any other voice", async () => {
     const before = buildReference(originalStarterReferences[1]!);
     const section = before.sections[3]!, bar = barTicks(before);
@@ -228,6 +253,28 @@ describe("original arrangement starters", () => {
     expect(seed.parts[0]!.id).toBe("starting-voice");
   });
 
+  it("keeps both bass notes with a repeated ID and recovers from redundant starter drums", () => {
+    const motif = { id: "bass-phrase", partId: "bass", name: "Answer", lengthTicks: 3840, notes: [
+      { id:"bass-a", startTick: 240, durationTicks: 960, pitch: 41, velocity:.76 },
+      { id:"bass-a", startTick: 2640, durationTicks: 720, pitch: 38, velocity:.93 }
+    ] };
+    const foundation = referenceScene(starterReferences[0]!, false);
+    const scene = { ...foundation, motifs:[motif],
+      starter:{ ...foundation.starter, bassLine:"authored" },
+      placements:[{partId:"bass",placement:{id:"reply",motifId:motif.id,startTick:0,repeats:1,transpose:0}}] };
+    expect(() => sceneOperations({ ...scene, grooves:[{partId:"drums",sectionIds:["s2"],style:"four-on-the-floor"}] }, seed))
+      .toThrow(/already plays/);
+    const ops = sceneOperations(scene, seed);
+    expect(sceneOperations(scene, seed)).toEqual(ops);
+    const result = applyNativeOperations(seed, ops), written = result.motifs.find(m => m.id === motif.id)!.notes;
+    expect(written[0]).toEqual(motif.notes[0]);
+    expect(written[1]).toEqual({...motif.notes[1],id:expect.stringMatching(/^n-[0-9a-f]{24}$/)});
+    expect(materializedNotes(result, "bass").map(n => n.pitch)).toEqual([41,38]);
+    expect(materializedNotes(result, "drums").length).toBeGreaterThan(0);
+    // Direct canonical edits must still reject ambiguous identities.
+    expect(() => applyNativeOperations(result, [{kind:"defineMotif",motif:{...motif,id:"different"}}])).toThrow(/Duplicate motif notes/);
+  });
+
   it("revoices factory effects in place and keeps customized effects", () => {
     const score = buildReference(originalStarterReferences[0]!, false);
     const apply = (doc: typeof score, partId: string, recipeId: "sub-round" | "house-stab") =>
@@ -256,7 +303,8 @@ describe("current arrangements", () => {
     "bossa-nova-v2": "8ef81e4fe0e219f5a5f7e1cb9b1f0f780cfa64683555080160ba0afa6b04035f",
     "tidal-ambient-v2": "9e6ed6f66ec1895a27f8da01610c4dc706b6e2eab7a31a576b0e27cbc53ac7bc",
     "two-step-v1": "8bfd8353df56a010dab2cbc08b256bd2fb89c1eb0d80f3cdd3a8e227043b5914",
-    "dub-v1": "7993f3a16dabc7bbb1eca0aacfef42c3c9a36895083d85b64fc26bb4f449cfc2"
+    "dub-v1": "7993f3a16dabc7bbb1eca0aacfef42c3c9a36895083d85b64fc26bb4f449cfc2",
+    "trap-v1": "b744428384b5708d3757d807209d781be44dcd0b030a726296bfe5b1a6ea14fa"
   };
   for (const ref of starterReferences) it(`keeps ${ref.title}'s recorded performance editable, including its breaks and replies`, async () => {
     const score = buildReference(ref), hash = nativeMusicHash(score), ticks = barTicks(score);
@@ -273,6 +321,16 @@ describe("current arrangements", () => {
     expect(materializedNotes(buildReference(ref, false), "lead")).toEqual([]);
     const sdk = await validateNativeOffline(score);
     const drums = score.parts.find(p => p.id === "drums");
+    if (ref.id === "trap-v1") {
+      const bass = materializedNotes(score, "bass");
+      const slides = bass.filter((note,i) => i > 0 && note.pitch !== bass[i-1]!.pitch && note.startTick < bass[i-1]!.startTick + bass[i-1]!.durationTicks);
+      expect(slides).toHaveLength(2);
+      expect(onsets("drums", 1)).toHaveLength(2);
+      expect(onsets("bass", pocket)[0]).toBe(240);
+      expect(sdk.structuralReadback.semanticEntities).toEqual(expect.arrayContaining([
+        expect.objectContaining({ type: "heisenberg", fields: expect.objectContaining({ playModeIndex: 2, glideMs: 90 }) })
+      ]));
+    }
     if (drums) {
       if (ref.id === "two-step-v1" || ref.id === "dub-v1") {
         const kicks = materializedNotes(score, "drums").filter(n => n.pitch === 36 && Math.floor(n.startTick / ticks) === pocket);

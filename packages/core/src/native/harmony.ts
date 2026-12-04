@@ -30,7 +30,7 @@ export const nativeScaleSchema = z.object({
 export type NativeScale = z.infer<typeof nativeScaleSchema>;
 /** A key on the tool wire: "D minor", "Bb dorian", "F# harmonicMinor". One short
  * string keeps every tool schema that offers a key small. */
-export const nativeKeySchema = z.string().regex(new RegExp(`^[A-G][#b]? (${Object.keys(nativeModes).join("|")})$`)).describe('For example "D minor" or "Bb dorian"');
+export const nativeKeySchema = z.string().regex(new RegExp(`^[A-G][#b]? (${Object.keys(nativeModes).join("|")})$`)).describe("Tonic, space, then mode (major, minor, dorian, etc.)");
 export function scaleOf(key: string): NativeScale {
   const [tonic, mode] = key.split(" ");
   return nativeScaleSchema.parse({ tonic, mode });

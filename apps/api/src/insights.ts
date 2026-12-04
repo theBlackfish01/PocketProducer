@@ -86,7 +86,7 @@ export function registerInsights(app: FastifyInstance) {
     const [counts, visitors, ratings, messages, releases, issues] = await Promise.all([
       pool.query<Totals>(summarySql,args),
       pool.query<{occupied:number; first_seen:Date}>("SELECT bit_count(buckets)::int AS occupied,first_seen FROM visitor_month WHERE month=$1",[month+"-01"]),
-      pool.query(scope+` SELECT vote,reason,comment FROM facts WHERE vote IS NOT NULL ORDER BY saved_at DESC LIMIT 100`,args),
+      pool.query(scope+` SELECT id AS job_id,vote,reason,comment FROM facts WHERE vote IS NOT NULL ORDER BY saved_at DESC LIMIT 100`,args),
       pool.query(`SELECT f.username,f.message,f.created_at FROM app_feedback f LEFT JOIN audiotool_identity a ON a.owner_id=f.owner_id
         WHERE f.created_at >= $1::timestamptz AND f.created_at < $1::timestamptz+interval '1 month'
         AND ($2='all' OR $2=CASE WHEN a.subject=ANY($3::text[]) THEN 'internal' WHEN a.subject IS NULL THEN 'unattributed' ELSE 'other' END)

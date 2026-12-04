@@ -362,7 +362,7 @@ describe("audio-independent native job lifecycle", () => {
     expect(JSON.stringify(resumedModel.calls[0]!.messages)).toContain(plan.developmentTasks[0]);
     // A fresh continuation keeps ordinary craft guidance available, too; moving
     // it out of the system message must not lose it on every resumed request.
-    expect(JSON.stringify(resumedModel.calls[0]!.messages)).toContain("Craft: write harmony as chord symbols");
+    expect(JSON.stringify(resumedModel.calls[0]!.messages)).toContain("choose key, chords, pocket and ending from the direction or selected score");
     expect((await jobSnapshot(ownerId, accepted.id)).state).toBe("succeeded");
     expect((await nativeSnapshot(ownerId, scratchId)).current?.document.parts[0]?.notes.map((note) => note.id)).toContain("pickup");
     const feed = await readProjectActivity(ownerId, scratchId);

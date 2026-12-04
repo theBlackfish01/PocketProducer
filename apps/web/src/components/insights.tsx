@@ -5,7 +5,7 @@ import { request } from "../lib/api"
 
 interface Report {
   metrics: Record<string,number|null>; month: string; visitorCoverage: string | null; releases: string[]
-  ratings: {vote: string; reason: string|null; comment: string}[]
+  ratings: {job_id: string; vote: string; reason: string|null; comment: string}[]
   feedback: {username: string|null; message: string; created_at: string}[]
   issues: {issue:string; total:number}[]
 }
@@ -41,7 +41,11 @@ export function Insights() {
     <dl>{Object.entries(labels).map(([key,label])=><div key={key}><dt>{label}</dt><dd>{report.metrics[key]?.toLocaleString(undefined,{maximumFractionDigits:4}) ?? "—"}</dd></div>)}</dl>
     <p>Browser estimates include all accounts and signed-out visits.{report.visitorCoverage ? " Visitor coverage this month begins "+report.visitorCoverage.slice(0,10)+"." : " No visitor measurements for this month."} Older releases can appear as unknown.</p>
     {report.issues.length ? <><h2>Workflow issues</h2><ul>{report.issues.map(row=><li key={row.issue}>{row.issue} · {row.total}</li>)}</ul></> : null}
-    <h2>Rating details</h2>{report.ratings.some(r=>r.reason || r.comment) ? <ul>{report.ratings.filter(r=>r.reason || r.comment).map((r,i)=><li key={i}>{r.vote === "up" ? "Thumbs up" : "Thumbs down"}{r.reason ? " · "+r.reason : ""}{r.comment ? <p>{r.comment}</p> : null}</li>)}</ul> : <p>No written rating details.</p>}
+    <h2>Rating details</h2>{report.ratings.length ? <ul>{report.ratings.map(r=><li key={r.job_id}>
+      {r.vote === "up" ? "Thumbs up" : "Thumbs down"}{r.reason ? " · "+r.reason : ""}
+      {r.comment && <p>{r.comment}</p>}
+      <details><summary>Trace lookup</summary><small>Job ID <code>{r.job_id}</code></small></details>
+    </li>)}</ul> : <p>No ratings for this selection.</p>}
     <h2>General feedback</h2><p>For the selected month and account group, across all releases.</p>{report.feedback.length ? <ul>{report.feedback.map((r,i)=><li key={i}><strong>{r.username ?? "Listener"}</strong><p>{r.message}</p></li>)}</ul> : <p>No feedback for this group.</p>}
     </>}</main>
 }

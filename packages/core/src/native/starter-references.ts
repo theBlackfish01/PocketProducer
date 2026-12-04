@@ -243,6 +243,33 @@ const newReferences = [
       { id:"full-stack", parent:"lantern", name:"Over the wall", bars:2, at:[10,12], events:[[.50,1.18,79,.79],[1.98,.36,77,.63],[2.58,.96,74,.75],[4.51,.65,72,.69],[5.58,.56,70,.60],[6.53,.86,67,.66]] },
       { id:"last-light", parent:"lantern", name:"Last light", bars:2, at:[14], events:[[.5,1.10,72,.67],[2.47,.87,69,.57],[4,2.90,67,.66]] }
     ]
+  },
+  {
+    ...newArrangementTemplates[2],
+    direction: "Half-time trap in G minor. Start with a bell, a pocket of silence and two dry hat taps. Let the low 808 answer the kick. Strip back to one suspended phrase, then bring the hook back higher with a bass slide underneath.",
+    chords: ["Gm", "Ebmaj7", "Gm", "Fadd9", "Cm7", "Eb", "Gm/D", "Dsus4"], landing: "Gm",
+    sections: [
+      ["Still air", 2, "open", "State the bell hook before the kick arrives."],
+      ["Drop", 6, "pocket", "Let the snare sit on three. The bass answers the kick, with a slide at the tail of the phrase."],
+      ["Suspended", 4, "break", "Take out the bass. Let one bell ring, then make space for the pickup."],
+      ["Counterweight", 6, "lift", "Return the hook higher. Trade its last two notes with a lower pluck."],
+      ["Settle", 2, "close", "Thin the kit, then release the bass under the final G."]
+    ],
+    countervoice: { name: "Low reply", recipe: "pluck-arp" },
+    statements: [
+      { id: "weight", name: "Hang and fall", bars: 2, at: [0, 2, 6, 12],
+        events: [[.75,.22,74,.77],[1.5,.20,77,.63],[1.875,1.13,79,.84],[4.75,.26,74,.68],[5.5,.78,70,.73],[7.25,.20,67,.50]] },
+      { id: "catch", parent: "weight", name: "Catch the upbeat", bars: 2, at: [4],
+        events: [[.75,.22,74,.72],[1.5,.16,77,.65],[1.875,.88,79,.81],[3.75,.18,82,.51],[4.75,.42,79,.66],[6,1.12,77,.70]] },
+      { id: "hang", parent: "weight", name: "Suspended fifth", bars: 2, at: [9],
+        events: [[1.875,2.5,74,.56],[5.5,1.5,70,.46]] },
+      { id: "high-wire", parent: "weight", name: "Above the drop", bars: 2, at: [14, 16],
+        events: [[.75,.22,79,.82],[1.5,.20,82,.64],[1.875,1.33,86,.85],[4.75,.30,84,.73],[5.5,.58,82,.66]] },
+      { id: "reply", part: "answer", name: "Under the bell", bars: 2, at: [12, 14, 16],
+        events: [[3.25,.26,62,.64],[3.75,.17,67,.49],[6.25,.32,65,.57],[7,.28,62,.55]] },
+      { id: "ground", parent: "weight", name: "Back to ground", bars: 2, at: [18],
+        events: [[.75,.26,74,.68],[1.5,.20,70,.58],[1.875,.95,69,.63],[4,2.70,67,.67]] }
+    ]
   }
 ] satisfies Reference[];
 export const starterReferences = [...revisedReferences, ...newReferences];

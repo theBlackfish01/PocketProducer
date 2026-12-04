@@ -1,4 +1,4 @@
-// Authoring only. Bake our six reference performances into static media for the picker.
+// Authoring only. Bake reference performances into static media for the picker.
 // No part of this program is loaded by the application or worker.
 import { spawnSync } from "node:child_process";
 import { mkdir, rename, rm } from "node:fs/promises";
@@ -10,7 +10,8 @@ import { starterFamilyId, type StarterFamilyId } from "@pocket/core/templates";
 
 const rate = 32_000, tau = Math.PI * 2;
 type Voice = "round" | "octave" | "bow" | "pad" | "tine" | "bell" | "pluck" | "reed" | "lead" | "stab";
-const voices: Record<StarterFamilyId, [Voice, Voice, Voice, Voice]> = {
+const voices: Record<StarterFamilyId, [Voice | "808", Voice, Voice, Voice]> = {
+  "trap-v1": ["808", "stab", "bell", "pluck"],
   "two-step-v1": ["round", "stab", "pluck", "tine"],
   "dub-v1": ["round", "stab", "reed", "pluck"],
   "french-house-v1": ["octave", "stab", "lead", "pluck"],
@@ -54,6 +55,33 @@ function pitched(track: Float32Array, start: number, held: number, pitch: number
     const t = i / rate;
     const amplitude = t <= held ? body(t) : endLevel * Math.exp(-(t - held) / release);
     track[start + i]! += level * amplitude * color(voice, t * tau * frequency, t);
+  }
+}
+// Keep one oscillator for this legato part. Only overlapping notes bend
+// into their successor, following the written performance and patch glide.
+function subBass(track: Float32Array, notes: ReturnType<typeof materializedNotes>, secondsPerTick: number, glideMs: number) {
+  const framesPerTick = secondsPerTick * rate;
+  const glideFrames = Math.max(1, Math.round(glideMs * rate / 1000));
+  let phase = 0, hz = 0, targetHz = 0, ratio = 1, glideEnd = 0;
+  let gain = 0, velocity = 0, release = 0;
+  let next = 0, onset = Math.round((notes[0]?.startTick ?? Infinity) * framesPerTick);
+  const attack = 1 - Math.exp(-1 / (.004 * rate)), decay = 1 - Math.exp(-1 / (.034 * rate));
+  for (let frame = 0; frame < track.length; frame++) {
+    if (frame === onset) {
+      const note = notes[next++]!;
+      targetHz = 440 * 2 ** ((note.pitch - 69) / 12);
+      const legato = frame < release;
+      if (!legato) hz = targetHz;
+      ratio = legato ? (targetHz / hz) ** (1 / glideFrames) : 1;
+      glideEnd = legato ? frame + glideFrames : frame;
+      release = Math.round((note.startTick + note.durationTicks) * framesPerTick);
+      velocity = .78 * note.velocity ** 1.4;
+      onset = Math.round((notes[next]?.startTick ?? Infinity) * framesPerTick);
+    }
+    hz = frame < glideEnd ? hz * ratio : targetHz;
+    phase = (phase + tau * hz / rate) % tau;
+    gain += frame < release ? (velocity - gain) * attack : -gain * decay;
+    track[frame] = gain * Math.tanh(1.45 * Math.sin(phase));
   }
 }
 function drum(track: Float32Array, start: number, pitch: number, style: StarterFamilyId, controls: Record<string, number>) {
@@ -104,7 +132,9 @@ function mix(score: NativeDocument, id: StarterFamilyId) {
     const track = new Float32Array(frames);
     const [bass, keys, lead, answer] = voices[id];
     const voice = part.id === "bass" ? bass : part.id === "keys" ? keys : part.id === "lead" ? lead : answer;
-    for (const note of materializedNotes(score, part.id)) {
+    const notes = materializedNotes(score, part.id);
+    if (voice === "808") subBass(track, notes, secondsPerTick, part.device.parameters.glideMs!);
+    else for (const note of notes) {
       const start = Math.round(note.startTick * secondsPerTick * rate);
       if (part.role === "percussion") drum(track, start, note.pitch, id, part.device.parameters);
       else pitched(track, start, note.durationTicks * secondsPerTick, note.pitch,
@@ -158,7 +188,10 @@ function mix(score: NativeDocument, id: StarterFamilyId) {
 
 const directory = resolve("apps/web/public/templates");
 await mkdir(directory, { recursive: true });
-for (const ref of starterReferences) {
+const requested = process.argv[2];
+const references = requested ? starterReferences.filter(ref => ref.id === requested) : starterReferences;
+if (requested && !references.length) throw new Error("Unknown current template: " + requested);
+for (const ref of references) {
   const score = buildReference(ref), pcm = mix(score, starterFamilyId(ref.id));
   const destination = resolve(directory, ref.id + ".mp3");
   const tempFile = resolve(directory, "." + ref.id + "-" + randomUUID() + ".mp3");

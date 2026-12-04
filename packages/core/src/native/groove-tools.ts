@@ -32,7 +32,7 @@ export function compileDrumGroove(raw: DrumGroove, document: NativeDocument): Na
   const sections = groove.sectionIds.map((sectionId) => { const section = document.sections.find((item) => item.id === sectionId); if (!section) throw new NativeUnknownIdError("section", sectionId); return section; });
   const existing = materializedNotes(document, part.id);
   for (const section of sections) if (existing.some((note) => note.startTick < section.endBar * bar && note.startTick + note.durationTicks > section.startBar * bar))
-    throw invalid(`${part.name} already plays in ${section.name}; a groove writes new drums there`, "Use sections where this part is silent, or a new drum part");
+    throw invalid(`${part.name} already plays in ${section.name}; a groove writes new drums there`, "Keep the existing rhythm by omitting the overlapping groove sections. With a starter, keep its kit and resubmit the scene without the extra grooves on that kit. To compose the backing yourself, use a free scene.");
   const info = grooveCatalog.find((item) => item.id === groove.style)!;
   // A step machine plays straight at one velocity; a kit takes the style's own swing and a light humanize.
   const feel: NativeFeel | null = kit ? nativeFeelSchema.parse({ swing: info.swing, grid: info.swingGrid, humanizeTicks: 4, humanizeVelocity: 0.03 }) : null;

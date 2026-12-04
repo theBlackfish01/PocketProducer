@@ -1,5 +1,41 @@
 # Live implementation status
 
+## Counterweight, scene recovery and quality checks — 2026-12-04
+
+Counterweight is a 20-bar G minor trap arrangement at 144 BPM, with a five-part editable score, a melody-free foundation and a 35-second picker preview. All eight previously selectable scores and the original editions retained their music hashes. All nine scores and foundations passed offline Nexus validation. Two private QA copies, the new performance and a matched control, reopened with the expected SDK structure. Both played in Studio with active output meters. The level-matched reference recordings use the offline instruments. An auditory comparison of the actual Studio mixes is still open.
+
+The underlying audit covered 115 traces for 113 jobs, including 107 accepted jobs. Counting committed work gave 72 of 88 harmony-writing jobs using only D minor, 59 of 84 explicit scene endings using Dm9 and 189 of 309 harmony settings between 0.56 and 0.58 swing. Four of nine reviewed adaptations cleared the keys and bass, and three of those changed their patches. These figures supersede the preliminary counts below. A reverb insert and send appeared together on 175 tracks. That observation alone does not establish an audible mix problem.
+
+Always-on guidance now takes the key, voicings, pocket and ending from the direction or selected score. Scenes can explicitly follow the current section's drum groove. A French-house request from the trace now keeps both notes that shared an ID, gives a correctable reply for redundant drums and can build when retried with its starter groove. An adaptation starts with the named instrument or section. The owner Insights report includes the producing job ID on rating details, including votes with no comment. The two historical production downvotes remain unattributed to a specific musical cause.
+
+Three real Luna jobs used a local, isolated ledger with a combined $0.20 cap. A free trap brief saved *Glass Signal*, 12 bars at 140 BPM. An initial Counterweight hat edit paused after the interpreter widened a kick/snare instruction into a kit lock and the edit encountered the five-slot Beatbox8 limit. The corrected interpreter keeps individual kit voices as guidance, and the edit can thin the local pattern while preserving a shared turnaround. Retesting the identical brief saved the full arrangement in 2 minutes 5 seconds. Drop hats fell from 22 to 18. Every other played event, part setting and section matched the input. An offline replay of the previously failed tool call produced the same music and Nexus structure as the successful paid job. Total recorded spend was $0.102423.
+
+The 393 unit checks, 65 browser journeys, typecheck, lint and production web build passed. Dedicated local database runs passed 220 of 221 and 217 of 221 integration checks on successive attempts. The missed checks passed on other runs, including all 56 finishing and recovery cases. Across 55 drum sections, 33 could be thinned without changing any other played material. The remaining sections were already sparse or needed a pattern slot that was in use.
+
+Review found that individual kit voices still lack an exact preservation check. On the same hat-edit brief a valid substitute edit reduced Drop kicks from 12 to 8 and passed the completion checks. Adding “in the kit” to the preservation quote instead locked the whole kit and rejected the hat change. The verified Luna run kept all 12 kicks. A paraphrased preservation quote can still require confirmation in the browser.
+
+In a separate-scene shuffle test, accompanying eighth notes fell at 480 ticks when the kit had already been written, versus 600 ticks when written together or given explicit swing. The tool guidance should make its same-call scope clear. Starter discovery also suggested trap for a bossa nova brief that excluded trap and 808s. In the offline preview authoring tool two simultaneous 808 attacks stalled the event cursor and silenced subsequent attacks. Counterweight's recorded bass line has no simultaneous attacks.
+
+Private run receipts, score comparisons, trace references and listening links are in `.local/reviews/counterweight-qa/results.md`. Production validation is pending.
+
+## Preliminary music quality trace review — 2026-12-04
+
+This review covers 113 production jobs from November 20 to December 4, 2,772 tool calls with captured inputs and outputs. Its evidence is symbolic, not listening, and no code changed. The private report is `.local/reviews/langsmith-v2/quality-review-2026-12-04.md`.
+
+- **Key:** 65 of the 76 jobs that wrote harmony used only D minor, and 81 of 116 endings were Dm9. The always-on guidance in `producer.ts` uses "D minor" and Dm9 as examples. Briefs that named a key were followed.
+- **Swing:** the same guidance suggests 0.55–0.62 swing for chords and bass across every genre. The trap, house and pop drum styles play straight.
+- **Synth sounds:** none of the 19 recipes or templates sets an oscillator waveform, and all are marked unheard. Trap beats use a short plucked sub as the 808.
+- **Drum kits:** most drum parts use General MIDI kits.
+- **Mixing:** no EQ appears on any of the 499 final parts, and only 1 of 107 pieces sets master levels.
+- **Templates:** a template was selected in 14 jobs. In 6 of 9 genre adaptations, the producer erased the template's keys and bass, re-patched them with generic recipes and regenerated the chords. The requested genres (trap, R&B, hip-hop, rock) have no template.
+- **Review:** 67 of 128 review findings say the generated drums are too busy for the brief. Only 6 concern sound or mix.
+
+The implementation and corrected counts above supersede these preliminary proposals. Further mix decisions depend on listening evidence and attributable user feedback.
+
+## LangSmith trace reads — 2026-12-03
+
+The operator-side reader in `scripts/read-langsmith-traces.ts` uses LangSmith v2 for project lookup, windowed run queries, trace contents and individual run reads. See [observability](observability.md#reading-production-traces). The release audit exercised the live endpoints, including pagination, and grouped 35 attempts into 34 requests. Private exports and a note-level replay stay in the ignored local reviews directory. In-app ratings still require the saved revision ID to connect a vote with a producer job. The review surfaced a miscalculated octave shift and a per-bar chord label that obscured a correct final-beat resolution.
+
 ## Switchyard and Lantern Sound — 2026-11-30
 
 The picker now has eight current arrangements. Switchyard is a 20-bar UK garage piece with a syncopated kick and a pluck that returns an octave higher. Lantern Sound is a 16-bar dub piece with a beat-three kick and snare, short offbeat chords and a separate echo part. Both have versioned editable scores, melody-free foundations and full-length reference-instrument previews. The template list scrolls independently of its header. Desktop wheel scrolling and phone keyboard access to the last preview are covered in the picker journeys.

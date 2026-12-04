@@ -40,6 +40,7 @@
 .template-sleeve[data-cover="tidal-ambient-v1"] { background: repeating-radial-gradient(ellipse at 120% -15%, #a3bbb4 0 9px, #c8d4bf 10px 12px, #92afa9 13px 20px, #567d77 21px 23px); }
 .template-sleeve[data-cover="two-step-v1"] { background: repeating-linear-gradient(42deg, transparent 0 11px, #edd5a1 12px 14px, transparent 15px 21px), linear-gradient(134deg, #31595d 42%, #c36541 42% 64%, #453f57 64%); }
 .template-sleeve[data-cover="dub-v1"] { background: radial-gradient(circle at 68% 26%, #f6cd73 0 14%, transparent 15%), repeating-linear-gradient(168deg, #33564a 0 14px, #799376 15px 21px, #36473e 22px 30px); }
+.template-sleeve[data-cover="trap-v1"] { background: radial-gradient(circle at 70% 27%, #eab578 0 10%, transparent 11%), radial-gradient(ellipse at 25% 102%, #ae675e 0 40%, transparent 41%), linear-gradient(147deg, #3d424f 48%, #191e31 49%); }
 .template-play-symbol { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 50%; background: var(--card); color: var(--forest); box-shadow: 0 1px 5px #18382b38; }
 .template-sleeve:hover .template-play-symbol, .template-track[data-previewing="true"] .template-play-symbol { background: var(--forest); color: white; }
 .template-play-symbol svg { width: 12px; height: 12px; fill: currentColor; stroke-width: 1.5; }

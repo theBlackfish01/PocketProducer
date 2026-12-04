@@ -80,6 +80,7 @@ function thinKit(doc: NativeDocument, part: NativePart, affected: Placement[], s
   const ops: NativeOperation[] = [];
   const motifs = doc.motifs.filter(m => m.partId === part.id);
   const edited = new Map<string, string>();
+  let sharedSlotFull = false;
   for (const p of affected) {
     const motif = motifs.find(m => m.id === p.motifId)!;
     const finish = p.startTick + motif.lengthTicks * p.repeats;
@@ -94,7 +95,11 @@ function thinKit(doc: NativeDocument, part: NativePart, affected: Placement[], s
       if (existing) edited.set(motif.id, existing.id);
       else {
         const onlyHere = part.placements.filter(x => x.motifId === motif.id).every(x => x.startTick >= start && x.startTick + x.repeats * motif.lengthTicks <= end);
-        if (!onlyHere && motifs.length >= 5) throw bad("All five drum slots are in use and this pattern also plays elsewhere. Use reuseKitPattern for a lighter existing groove, or restKitSection if this section should be silent.");
+        if (!onlyHere && motifs.length >= 5) {
+          // Keep this shared fill. Other patterns in the section can still lose hats.
+          sharedSlotFull = true;
+          continue;
+        }
         if (onlyHere) {
           ops.push({ kind: "replaceMotif", motif: { ...motif, notes } });
           edited.set(motif.id, motif.id);
@@ -111,6 +116,7 @@ function thinKit(doc: NativeDocument, part: NativePart, affected: Placement[], s
     }
     p.motifId = edited.get(motif.id)!;
   }
+  if (sharedSlotFull && !edited.size) throw bad("All five drum slots are in use and these patterns also play elsewhere. Use reuseKitPattern for a lighter existing groove, or restKitSection if this section should be silent.");
   return ops;
 }
 

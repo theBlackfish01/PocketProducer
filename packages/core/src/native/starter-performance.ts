@@ -27,6 +27,9 @@ type Performance = {
 // interrupt the chord player, a waltz leans into beat two, and the ambient
 // chord has time to bloom without a new attack on every beat.
 const replies: Record<StarterFamilyId, { bass: Attack[]; keys: Attack[]; spread: number }> = {
+  // The pickup overlaps the octave by 100 ticks. The 808 glides on this
+  // reply; the gaps between the other notes give each one a fresh attack.
+  "trap-v1": { bass: [[0,1570,.88],[2400,820,.76],[3120,460,.69,1]], keys: [[470,680,.60],[2680,280,.51]], spread: 9 },
   "two-step-v1": { bass: [[320,180,.53],[580,640,.80],[1940,405,.78,1],[2670,330,.68,0,7]], keys: [[284,115,.51],[1540,155,.70],[2250,250,.57],[3460,130,.65]], spread: 6 },
   "dub-v1": { bass: [[0,870,.81],[1180,440,.60,0,7],[1900,1090,.85]], keys: [[513,140,.64],[1478,120,.48],[2416,245,.74]], spread: 11 },
   "french-house-v1": { bass: [[240,345,.87],[972,190,.62,1],[1456,380,.72],[2160,440,.90],[2890,180,.64,0,7]], keys: [[490,168,.67],[1192,115,.45],[1690,270,.75],[2880,200,.62]], spread: 7 },
@@ -38,6 +41,10 @@ const replies: Record<StarterFamilyId, { bass: Attack[]; keys: Attack[]; spread:
 };
 type KitFamily = Exclude<StarterFamilyId, "chamber-waltz-v1" | "tidal-ambient-v1">;
 const kits: Record<KitFamily, { turn: KitBar; pickup: KitBar; parameters: Record<string, number> }> = {
+  "trap-v1": {
+    turn: [[0,6],[8],[2,10,13,14,15],[]], pickup: [[],[8],[13,15],[]],
+    parameters: { "bassdrum.tone": .43, "bassdrum.decay": .20, "snaredrum.snappy": .81, "snaredrum.tone": .45, "openHihat.decay": .14 }
+  },
   "two-step-v1": {
     turn: [[0,6,11],[4,12],[2,7,10,15],[14]], pickup: [[],[9,12,15],[6,11],[]],
     parameters: { "bassdrum.decay": .22, "snaredrum.snappy": .77, "openHihat.decay": .19 }

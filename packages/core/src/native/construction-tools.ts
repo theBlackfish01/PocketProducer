@@ -5,6 +5,7 @@ import { NativeCorrectableError, NativeUnknownIdError } from "./errors.js";
 import { bassHits, bassPatterns, bassRegisters, bassRootLine, compHits, compPatterns, feelChangesMaterial, feelFor, nativeFeelSchema, nativeKeySchema, parseChordSymbol, scaleOf, voiceProgression, voicingRegisters, type ChordSpan, type CycleGrid, type NativeChord, type NativeFeel, type PatternHit, type VoicingOptions } from "./harmony.js";
 import { gmDrumKits, matchingLocalRecipe, nativePresetRecipes, readNativeRecipe } from "./resources.js";
 import { compileDrumGroove, drumGrooveBody } from "./groove-tools.js";
+import { grooveCatalog } from "./grooves.js";
 import { arrangeStarter, starterSchema } from "./starters.js";
 
 const stepKey = z.string().regex(/^[a-z0-9-]{1,96}$/);
@@ -33,8 +34,8 @@ export const inspectionScope = z.object({ sectionIds: z.array(id).max(3).default
 const recipeIds = nativePresetRecipes.map((recipe) => recipe.id) as [string, ...string[]];
 const chordProgressionBody = z.object({
   sectionIds: z.array(id).min(1).max(8).describe("Repeats through each section"),
-  key: nativeKeySchema.optional().describe("Keeps 7ths/9ths and walking approaches in key, e.g. \"D minor\""),
-  chords: z.array(z.object({ symbol: z.string().min(1).max(16).describe("e.g. Dm9, Bbmaj7, F#m7b5, G7sus4, C/E"), bars: z.number().min(0.25).max(16) }).strict()).min(1).max(16).describe("Sum of bars is the repeated cycle, not the section length. Rhythmic comp and bass require a cycle <=8 bars and <=96 generated notes each. Repeat a shorter cycle through longer sections. For non-repeating longer harmony use explicit note/motif operations; sustain supports longer comp cycles."),
+  key: nativeKeySchema.optional().describe("Tonic and mode for extensions and walking approaches"),
+  chords: z.array(z.object({ symbol: z.string().min(1).max(16).describe("Chord symbol with optional extension or slash bass"), bars: z.number().min(0.25).max(16) }).strict()).min(1).max(16).describe("Cycle repeats through each section. Rhythmic comp/bass: up to 8 bars and 96 notes each. For longer cycles use sustained comp or explicit notes/motifs."),
   // Voiced automatically with smooth voice leading.
   comp: z.object({ partId: id, pattern: z.enum(compPatterns).default("sustain"), register: z.enum(["low", "mid", "high"]).default("mid"), voices: z.number().int().min(3).max(5).default(4),
     style: z.enum(["close", "open", "shell"]).default("close"), extensions: z.enum(["as-written", "sevenths", "ninths"]).default("as-written"), velocity: z.number().min(0.05).max(1).default(0.55) }).strict().optional(),
@@ -78,7 +79,7 @@ function cycleNotes(hits: ReturnType<typeof feelHits>, cycleTicks: number, start
 }
 
 /** Expand a chord progression into explicit chord and bass notes for each section. */
-export function compileChordProgression(raw: ChordProgression, document: NativeDocument): NativeOperation[] {
+export function compileChordProgression(raw: ChordProgression, document: NativeDocument, sectionFeels?: ReadonlyMap<string, NativeFeel | undefined>): NativeOperation[] {
   const progression = chordProgressionBody.extend({ kind: z.literal("chordProgression").optional() }).parse(raw);
   if (!progression.comp && !progression.bass) throw invalid("A chord progression needs a comp part, a bass part or both", "Add comp: { partId } and/or bass: { partId }");
   const grid = gridOf(document), scale = progression.key ? scaleOf(progression.key) : undefined;
@@ -123,16 +124,17 @@ export function compileChordProgression(raw: ChordProgression, document: NativeD
     catch (error) { throw invalid(error instanceof Error ? error.message : "No voicing fits", "Choose another register or fewer voices"); }
     for (const [sectionIndex, section] of sections.entries()) {
       const closing = finalChord !== undefined && sectionIndex === sections.length - 1;
+      const feel = progression.feel ?? sectionFeels?.get(section.id);
       // Held chords keep their full length. Swing or a timing nudge cannot
       // usefully move a held chord, so feel varies only each chord's velocity.
       if (comp.pattern === "sustain") {
-        const velocityOf = (index: number) => progression.feel ? feelFor(Math.round(offsets[index]! * grid.barTicks), comp.velocity, progression.feel, grid, [comp.partId, section.id, index]).velocity : comp.velocity;
+        const velocityOf = (index: number) => feel ? feelFor(Math.round(offsets[index]! * grid.barTicks), comp.velocity, feel, grid, [comp.partId, section.id, index]).velocity : comp.velocity;
         if (closing) close(comp.partId, "comp", voicings.flatMap((pitches, index) => pitches.map((pitch) => ({ tick: Math.round(offsets[index]! * grid.barTicks), durationTicks: Math.round(progression.chords[index]!.bars * grid.barTicks), pitch, velocity: velocityOf(index), timingOffsetTicks: 0 }))), finalVoicing, comp.velocity);
         else ops.push({ kind: "harmonizeSection", partId: comp.partId, sectionId: section.id, cycleBars, chords: voicings.map((pitches, index) => ({ barOffset: offsets[index]!, durationBars: progression.chords[index]!.bars, pitches, velocity: velocityOf(index), strumTicks: 0 })) });
         continue;
       }
       if (cycleBars > 8) throw invalid(`A rhythmic ${comp.pattern} pattern repeats a cycle of at most 8 bars; this progression is ${cycleBars}`, "Split it into two progressions over different sections, or use the sustain pattern");
-      const hits = feelHits(compHits(spansFor(voicings), comp.pattern, grid, comp.velocity), progression.feel, grid, cycleTicks, `${comp.partId}:${section.id}`);
+      const hits = feelHits(compHits(spansFor(voicings), comp.pattern, grid, comp.velocity), feel, grid, cycleTicks, `${comp.partId}:${section.id}`);
       if (hits.length > 96) throw invalid(`The ${comp.pattern} pattern needs ${hits.length} notes per cycle (limit 96)`, "Use fewer voices, a sparser pattern or fewer bars per progression");
       if (closing) close(comp.partId, "comp", hits, finalVoicing, comp.velocity);
       else ops.push({ kind: "sequenceSectionPattern", partId: comp.partId, sectionId: section.id, cycleBars, hits });
@@ -151,7 +153,7 @@ export function compileChordProgression(raw: ChordProgression, document: NativeD
       for (let pitch = low; pitch <= high; pitch++) if (pitch % 12 === finalChord.bass && (landing < 0 || Math.abs(pitch - leadRoot) < Math.abs(landing - leadRoot))) landing = pitch;
     }
     for (const [sectionIndex, section] of sections.entries()) {
-      const felt = feelHits(hits, progression.feel, grid, cycleTicks, `${bass.partId}:${section.id}`);
+      const felt = feelHits(hits, progression.feel ?? sectionFeels?.get(section.id), grid, cycleTicks, `${bass.partId}:${section.id}`);
       if (finalChord && sectionIndex === sections.length - 1) close(bass.partId, "bass", felt, [landing], bass.velocity);
       else ops.push({ kind: "sequenceSectionPattern", partId: bass.partId, sectionId: section.id, cycleBars, hits: felt });
     }
@@ -206,8 +208,8 @@ const operation = <K extends NativeOperation["kind"]>(kind: K) => nativeOperatio
 const partSchema = nativeDocumentSchema.shape.parts.element;
 const scenePart = partSchema.omit({ device: true, effects: true }).extend({
   device: partSchema.shape.device.optional(), effects: partSchema.shape.effects.optional(),
-  recipe: z.enum(recipeIds).optional().describe("Local recipe: device and effect chain; your device parameters override it"),
-  kit: z.enum(gmDrumKits).optional().describe("A GM drum kit: swing, ghost notes and dynamics"),
+  recipe: z.enum(recipeIds).optional().describe("Local device and effects. Supplied device parameters override."),
+  kit: z.enum(gmDrumKits).optional().describe("GM drum kit with expressive timing and velocity"),
   instrument: z.string().regex(/^[a-z0-9-]{2,40}$/).optional().describe("A GM instrument slug, e.g. acoustic-piano")
 });
 // Shared reverb in one word: the bus, then a send per part by its role.
@@ -223,15 +225,50 @@ export const nativeSceneSchema = z.object({
   motifs: z.array(nativeDocumentSchema.shape.motifs.element).max(24).default([]).describe("Root familyId omitted or own id. Derived motifs reference parent and its family."),
   patterns: z.array(compactPattern).max(24).default([]).describe("[startTick,durationTicks,pitch,velocity]. Root familyId omitted or own id. Derived patterns reference parent and its family."),
   placements: z.array(z.object({ partId: id, placement: nativeDocumentSchema.shape.parts.element.shape.placements.unwrap().element })).max(48).default([]),
-  harmony: z.array(chordProgressionBody).max(6).default([]).describe("Voice chords on silent parts. Solo keys: write chords first, then place the melody on the same part in a second scene with no parts declaration."),
+  harmony: z.array(chordProgressionBody.extend({
+    feel: z.union([nativeFeelSchema, z.literal("groove")]).optional().describe("groove follows the drum swing/grid in each section; omit for straight or specify your own feel")
+  })).max(6).default([]).describe("Voice chords on silent parts. Solo keys: write chords first, then place the melody on the same part in a second scene with no parts declaration."),
   grooves: z.array(drumGrooveBody).max(4).default([]).describe("Kit grooves with section fills."),
   space: z.enum(["room", "hall"]).optional().describe("Shared reverb by role."),
   inspect: inspectionScope.optional()
 });
+
+// Only explicit scene-level follow requests consult the drums. Old requests and
+// batch replays retain their original timing. Conflicting grooves stay straight.
+function grooveFeels(grooves: z.infer<typeof drumGrooveBody>[], document: NativeDocument) {
+  const bySection = new Map<string, NativeFeel | undefined>();
+  for (const groove of grooves) {
+    const style = grooveCatalog.find(item => item.id === groove.style)!;
+    const pitchedKit = document.parts.some(part => part.id === groove.partId && part.device.type === "gakki");
+    const feel = pitchedKit && style.swing !== 0.5 ? nativeFeelSchema.parse({ swing: style.swing, grid: style.swingGrid }) : undefined;
+    for (const id of groove.sectionIds) {
+      const previous = bySection.get(id);
+      if (!bySection.has(id)) bySection.set(id, feel);
+      else if (previous?.swing !== feel?.swing || previous?.grid !== feel?.grid) bySection.set(id, undefined);
+    }
+  }
+  return bySection;
+}
+
+// A scene defines fresh motifs; placements address the motif, not its individual
+// notes. Preserve every played event and the first use of each supplied ID.
+function distinctSceneNoteIds(motif: z.infer<typeof motifSchema>) {
+  const reserved = new Set(motif.notes.map(note => note.id));
+  if (reserved.size === motif.notes.length) return motif;
+  const seen = new Set<string>();
+  return { ...motif, notes: motif.notes.map((note, index) => {
+    if (!seen.has(note.id)) { seen.add(note.id); return note; }
+    let salt = 0, id: string;
+    do { id = `n-${canonicalHash([motif.id, index, salt++]).slice(0, 24)}`; } while (reserved.has(id));
+    reserved.add(id);
+    return { ...note, id };
+  }) };
+}
 /** Scene arguments as operations. `document` is the current draft: it supplies
  * the meter for feel and the starting point for harmony and recipe checks. */
 export function sceneOperations(raw: unknown, document?: NativeDocument): NativeOperation[] {
   let args = nativeSceneSchema.parse(raw);
+  args.motifs = args.motifs.map(distinctSceneNoteIds);
   if (args.starter) {
     if (!document || document.parts.length !== 1 || document.parts[0]?.id !== "starting-voice" ||
       document.parts[0].notes.length || document.parts[0].placements.length || document.parts[0].sourceRegions.length ||
@@ -283,7 +320,12 @@ export function sceneOperations(raw: unknown, document?: NativeDocument): Native
   let projected = base.length ? applyNativeOperations(document, base) : document;
   const extra: NativeOperation[] = [];
   const add = (compiled: NativeOperation[]) => { if (!compiled.length) return; extra.push(...compiled); projected = applyNativeOperations(projected, compiled); };
-  for (const progression of args.harmony) add(compileChordProgression(progression, projected));
+  const feels = args.harmony.some(progression => progression.feel === "groove") ? grooveFeels(args.grooves, projected) : undefined;
+  for (const { feel, ...progression } of args.harmony) {
+    add(feel === "groove"
+      ? compileChordProgression(progression, projected, feels)
+      : compileChordProgression({ ...progression, feel }, projected));
+  }
   for (const groove of args.grooves) add(compileDrumGroove(groove, projected));
   if (args.space) {
     const bus = projected.reverbBus ?? spaces[args.space];

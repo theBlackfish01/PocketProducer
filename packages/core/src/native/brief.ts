@@ -151,12 +151,13 @@ For a new piece, capture both who plays a hook and whether it requires its own p
 Requests to add or develop transitions, risers, fills or endings belong in guidance: they can use existing instruments and do not require a separate FX part. For example, "Return with a clear ending" is guidance about the ending, never a required transitions role. Explicit keep/remove instructions for existing FX parts remain checks.
 - Recognizable identity is guidance, not exact preservation. "Keep the theme recognizable but vary its rhythm/register" must not create keep/preserve checks. Explicit "keep unchanged" still means exact preservation. For conflicting exact keep and change instructions on the same material, explain the conflict.
 - keep: in a revision, a named part or phrase to keep unchanged, using only ids from the document; theme true for "the theme", "the hook" or "the motif" without a specific phrase.
+Keeping individual sounds within a drum kit is guidance. A named, separate kick or snare track can use its own part ID. A selected starting arrangement already has parts to keep.
 - construction: shared-parallel-drums, sidechain, automation (changing controls), rise (a build, lift or upswing), shorter-ambience (shorter reverb or delay tails).
 - section: an existing section by its document id; for a new piece, the section name as written; position first or last for "the first/opening" or "the last/final" section. Use null for the whole piece.
 Bar ranges that say where a note or change applies ("Bass (bars 5-6): sparser", "in bars 13 and 15") are scope, not a section's length or span: never put them in sections, and put them in guidance unless the direction asks to resize a section.
 Do not silently shorten an unsupported overall length or promise generated singing: the current product constructs native instrumental arrangements and places supplied audio. Quote unsupported requests in guidance with a clear explanation of the supported limit; do not invent a smaller requested length. Checkable ranges: overall length 1–128 bars, tempo 40–220 BPM, meter 2–12 over 4 or 8, chord progressions of 3–16 chords; at most 16 sections, 4 progressions, 24 roles, 24 keep items, 8 construction items and 16 guidance notes (put anything beyond these in guidance or leave it out).
 Put anything soft, conditional, qualitative or uncertain in guidance with a short reason instead: maybe, perhaps, if useful, optionally; "keep it coherent"; "keep its character"; "leave room for the pad" (space for something, not a lock); sections or parts that do not exist. When unsure, use guidance: a missed hard item only means less checking, but a wrong one blocks the producer.
-In a new piece nothing exists yet, so do not use keep or preserve. Do not invent numbers, chords, ids or sections. Empty arrays and nulls are normal.`;
+With no starting document, do not use keep or preserve. Do not invent numbers, chords, ids or sections. Empty arrays and nulls are normal.`;
 
 export interface BriefContext { direction: string; document: NativeDocument | null; baseRevisionId: string | null; targetSectionId: string | null; provenance: NativeBrief["provenance"] }
 
@@ -288,6 +289,16 @@ function explicitRoleExclusion(quote: string, role: BriefRole): boolean {
   return new RegExp(`\\b(?:no|without|remove|exclude|omit|avoid|drop|eliminate|mute|leave out|do not use|don't use)\\s+(?:(?:the|all|any|existing|current)\\s+)?(?:(?:${roles})(?:\\s*,?\\s*(?:or|and)\\s+))*(?:${names[role]})\\b`, "i").test(quote);
 }
 
+// A part lock covers every voice on that track. A quoted kick or hat can
+// support a lock on its own named track, but cannot lock a shared drum kit.
+function partialDrumKeep(quote: string, parts: NativeDocument["parts"]): boolean {
+  const subject = words(quote).join(" ").replace(/\b(?:kick|bass) drums?\b/g, "kick").replace(/\bsnare drums?\b/g, "snare");
+  const namedVoice = /(?:^|\b(?:keep|preserve|leave|retain|protect|lock) )(?:(?:the|both|all|its|my|our|these|those|original|existing|current|open|closed|pedal) )*(?:kicks?|snares?|(?:hi ?)?hats?|claps?|toms?|cymbals?|rides?|crash(?:es)?|rimshots?|shakers?)\b/;
+  if (!namedVoice.test(subject)) return false;
+  if (/\b(?:drums?|kits?|percussion)\b/.test(subject)) return false;
+  return parts.some(part => part.role === "percussion" && !containsWords(quote, part.name) && !containsWords(quote, part.id));
+}
+
 export function captureNativeBrief(raw: unknown, context: BriefContext): NativeBrief {
   const { proposal, problems } = readProposal(raw);
   const brief = emptyNativeBrief(context);
@@ -295,6 +306,10 @@ export function captureNativeBrief(raw: unknown, context: BriefContext): NativeB
   const reject = (quote: string, reason: string) => { brief.rejected.push({ quote: quote.slice(0, 400), reason }); };
   for (const problem of problems) reject(problem.quote, problem.reason);
   const soften = (quote: string, reason: string) => { brief.guidance.push({ quote: quote.slice(0, 400), reason }); };
+  const softenKitKeep = (quote: string) => {
+    const reason = "Keep these drum sounds while the other kit voices remain editable";
+    if (!brief.guidance.some(item => item.quote === quote && item.reason === reason)) soften(quote, reason);
+  };
   const written = (quote: string) => containsWords(direction, quote);
   const states = (quote: string, ...values: number[]) => { const found = writtenNumbers(quote); return values.every((value) => found.includes(value)); };
   const notWritten = "These words are not in your direction";
@@ -371,6 +386,7 @@ export function captureNativeBrief(raw: unknown, context: BriefContext): NativeB
     else if (item.kind === "absent" && !explicitRoleExclusion(item.quote, item.role)) soften(item.quote, "No explicit role removal was verified; retain this as musical guidance");
     else if (item.kind === "preserve" && qualitativeIdentity(item.quote)) soften(item.quote, "Retain recognizable identity while allowing musical development");
     else if (item.kind === "preserve" && !document) soften(item.quote, "Nothing exists yet to keep unchanged");
+    else if (item.kind === "preserve" && item.role === "drums" && document && partialDrumKeep(item.quote, document.parts)) softenKitKeep(item.quote);
     // A transition is a musical function, not proof that a separate FX voice
     // must exist. Keep its direction without inventing a part-presence gate.
     // Exclusions/protections and already-stored captures remain unchanged.
@@ -416,6 +432,7 @@ export function captureNativeBrief(raw: unknown, context: BriefContext): NativeB
     else if ("problem" in resolved) reject(item.quote, resolved.problem);
     else if (targets !== 1) reject(item.quote, "Name one part or phrase to keep");
     else if (item.partId && !document.parts.some((part) => part.id === item.partId)) reject(item.quote, "This arrangement has no part by that name");
+    else if (item.partId && partialDrumKeep(item.quote, document.parts.filter(part => part.id === item.partId))) softenKitKeep(item.quote);
     else if (item.motifId && !document.motifs.some((motif) => motif.id === item.motifId)) reject(item.quote, "This arrangement has no phrase by that name");
     else brief.keep.push({ ...item, section: resolved.ref });
   }

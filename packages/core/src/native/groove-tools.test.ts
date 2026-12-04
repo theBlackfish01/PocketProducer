@@ -22,6 +22,30 @@ const pitchesByBar = (notes: Array<{ startTick: number; pitch: number }>, barTic
 const groove = (overrides: Record<string, unknown> = {}) => ({ partId: "kit", sectionIds: ["a", "b"], style: "boom-bap", ...overrides }) as Parameters<typeof compileDrumGroove>[0];
 
 describe("drum groove shortcut", () => {
+  it("follows each section's drum grid only when requested, including straight and mixed kits", () => {
+    const base = room();
+    const sections = ["a", "b"];
+    const grooves = [
+      { partId:"kit", sectionIds:["a"], style:"shuffle", fill:"none" },
+      { partId:"kit", sectionIds:["b"], style:"trap", fill:"none" }
+    ];
+    const harmony = { sectionIds:sections, chords:[{symbol:"Gm",bars:1}],
+      comp:{partId:"keys",pattern:"stabs"}, bass:{partId:"sub",pattern:"pulse-eighths"}, ending:{symbol:"Eb",bars:1} };
+    const write = (feel?: unknown, mixed = false) => applyNativeOperations(base, sceneOperations({
+      stepKey:"accompany", parts:[{id:"sub",name:"Bass",role:"bass",recipe:"held-bass"}],
+      grooves:mixed ? [...grooves,{...grooves[0],partId:"steps"}] : grooves, harmony:[{...harmony,feel}]
+    }, base));
+    const follows = write("groove"), legacy = write(), straight = write({swing:.5}), swung = write({swing:.66,grid:"8th"});
+    for (const part of ["keys", "sub"]) {
+      const notes = (doc: NativeDocument, second: boolean) => materializedNotes(doc, part).filter(n => (n.startTick >= 8*3840) === second);
+      expect(notes(follows,false)).toEqual(notes(swung,false));
+      expect(notes(follows,false)).not.toEqual(notes(legacy,false));
+      expect(notes(follows,true)).toEqual(notes(straight,true));
+      expect(notes(legacy,false)).toEqual(notes(straight,false));
+      expect(notes(write("groove",true),false)).toEqual(notes(straight,false));
+    }
+  });
+
   it("writes a swung, dynamic kit groove with a fill closing each section", () => {
     const doc = room();
     const ops = compileDrumGroove(groove(), doc);

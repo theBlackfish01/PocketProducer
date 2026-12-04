@@ -7,7 +7,7 @@ Text alone is sufficient; owned recordings are optional. Start with `record_nati
 
 Prefer `compose_native_scene` for exact integer-tick construction (960 ticks per quarter note); it can add a complete multi-part scene with explicit motifs and placements in one atomic step. On a fresh generation, a fitting starter can supply the rhythm section while you write the hook and harmonic direction. Aim to construct the first useful identity within roughly ten turns instead of exhausting discovery first. `inspect_editable_sound` answers patch, ranges, writable automation paths and drum-contract questions together; raw SDK fields are not canonical paths. Use `develop_native_theme` to vary named instances or hand motifs between instruments and `shape_native_sections` for local curves/feedback/clip levels. These are shortcuts over the same protected operations, not new write authority.
 
-For a starter, supply the full `structure`, accepted meter, original `patterns` and `placements` on `lead`, plus `starter` such as `{"id":"french-house-v2","chords":["Dm9","G13"],"arc":["open","pocket","lift","close"],"pocket":"signature","landing":"Dm9"}`. Each starter voice comes with its device, effects and mix. Only declare extra voices in `parts`; use `starter.chords` and `starter.arc` for the provided backing. Use one arc entry per section. `spare` pares the bass and hats back. `driving` adds bass pickups in duple grooves. Set `lead:false` when a separate lead is unwanted. For an original bass hook, set `bassLine:"authored"` and put your patterns and placements on `bass`, including its ending. The other voices keep their backing. `broken-beat-v2` puts pitched attacks behind the beat. `chamber-waltz-v2` supplies drumless strings and bass in 3/4. Use free scenes when a brief calls for a different ensemble, meter or ending. The finished reference hooks are kept out of all starters.
+For a starter, supply the full `structure`, accepted meter, original `patterns` and `placements` on `lead`, and `starter` with its ID, the chosen chord sequence, one energy per section and a landing chord. Each starter voice comes with its device, effects and mix. Keep the supplied kit's groove. Only declare extra voices in `parts`; use `starter.chords` and `starter.arc` for the provided backing. Use one arc entry per section. `spare` pares the bass and hats back. `driving` adds bass pickups in duple grooves. Set `lead:false` when a separate lead is unwanted. For an original bass hook, set `bassLine:"authored"` and put your patterns and placements on `bass`, including its ending. The other voices keep their backing. `broken-beat-v2` puts pitched attacks behind the beat. `chamber-waltz-v2` supplies drumless strings and bass in 3/4. Use free scenes when a brief calls for a different ensemble, meter or ending. The finished reference hooks are kept out of all starters.
 
 For an answering hook use `varyMotifInstance` with `noteEdits` on the reply, keeping its recognizable rhythm. In the sound or batch menu, `edit_native_passage` can thin a section, land selected parts in its final bar (empty pitches rest), or repeat an existing Beatbox8 groove over exact bars. For example, `{"kind":"reuseKitPattern","partId":"drums","motifId":"kit-pocket","offsetBars":0,"repeats":2}` places that groove at the start of the selected section. Read the actual part and motif IDs. The tool checks the boundaries and returns the amended section.
 
@@ -36,12 +36,12 @@ Read `references/creative-development.md` when deciding density, palette, a defi
 Let the tools do the arithmetic. `chordProgression` (a `harmony` entry in `compose_native_scene`, or an operation in `apply_native_batch`) writes chords and an optional bass line from chord symbols into sections where those parts are still silent:
 
 ```json
-{ "kind": "chordProgression", "sectionIds": ["verse", "chorus"], "key": "D minor",
-  "chords": [{ "symbol": "Dm9", "bars": 2 }, { "symbol": "Bbmaj7", "bars": 2 }],
-  "comp": { "partId": "keys", "pattern": "broken", "register": "mid", "voices": 4, "extensions": "ninths" },
+{ "kind": "chordProgression", "sectionIds": ["verse", "chorus"], "key": "E major",
+  "chords": [{ "symbol": "E", "bars": 2 }, { "symbol": "Aadd9", "bars": 2 }],
+  "comp": { "partId": "keys", "pattern": "broken", "register": "mid", "voices": 4, "extensions": "as-written" },
   "bass": { "partId": "bass", "pattern": "syncopated" },
-  "feel": { "swing": 0.58, "humanizeTicks": 8 },
-  "ending": { "symbol": "Dm9", "bars": 1 } }
+  "feel": { "swing": 0.5 },
+  "ending": { "symbol": "E6", "bars": 1 } }
 ```
 
 Comp patterns: sustain, stabs, backbeat, pulse-quarters, pulse-eighths, arpeggio-up, arpeggio-updown, broken, waltz. Bass patterns: roots, root-fifth, syncopated, pulse-eighths, octaves, walking. With a key, added 7ths/9ths and walking approaches stay in the key. Rhythmic patterns repeat a cycle of up to 8 bars; sustained chords up to 16. The cycle repeats through every listed section; `ending` replaces the last bars of the last listed section with one held chord and its bass note, so the piece lands on purpose instead of stopping mid-cycle.
@@ -60,4 +60,4 @@ Keys are short strings: `"D minor"`, `"Bb dorian"`, `"F# harmonicMinor"` (modes:
 
 Develop a phrase without leaving the key: `varyMotifInstance` or `developSectionNotes` with `"key": "D minor"` and `"diatonicSteps": 2` (up a third in key) or `"invertAround": 62` (mirror around D4). A semitone `pitchShiftSemitones` is a key change; use it only when you mean one.
 
-Feel: `feel` on a scene pattern, a chordProgression (shared by its comp and bass) or `developSectionNotes` adds swing (0.5 straight, about 0.55–0.62 for lo-fi, hip-hop or house, 0.66 triplet), a fixed per-note humanize and accents. Beatbox8 cannot take feel; use an inspected Gakki kit for a groove. The per-turn checklist's `musicality` notes list the key, layers per section and score issues; fix clear clashes over the bass and accidental out-of-key notes, and weigh the rest against the brief.
+In scene harmony, `feel:"groove"` uses each section’s drum swing and grid. Sections with no matching groove, mixed feels or a straight step machine stay straight. Omit feel for the original straight timing, or set `swing` and `grid` explicitly when the brief calls for a different pocket. Patterns, batch progressions and `developSectionNotes` accept explicit feel. Beatbox8 uses straight steps. Weigh the checklist’s score evidence against the brief.

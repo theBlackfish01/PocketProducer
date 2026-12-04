@@ -3,6 +3,7 @@ import { captureNativeBrief, emptyNativeBrief, jobNativeBrief, nativeBriefChecks
 import { applyNativeOperations } from "./model.js";
 import { assertNativeModelCompletion, nativeCompletionIssues, seedNativeDocument } from "./producer.js";
 import { briefKeep, briefRole, briefSection, capturedBrief } from "../test-support.js";
+import { buildReference, getTemplateReference } from "./starter-references.js";
 
 const part = (id: string, role: "melody" | "bass" | "percussion" | "harmony") => ({ id, name: id, role, device: { type: "heisenberg" as const, parameters: {} }, gain: 0.6, pan: 0, notes: [{ id: `${id}-note`, startTick: 0, durationTicks: 960, pitch: 60, velocity: 0.7 }], placements: [], sourceRegions: [], effects: [], automation: [] });
 const melody = applyNativeOperations(seedNativeDocument("A melody"), [{ kind: "removePart", partId: "starting-voice" }, { kind: "addPart", part: part("lead", "melody") }]);
@@ -492,6 +493,32 @@ it("surfaces an identical-scope change/keep conflict without removing exact prot
   const brief = capturedBrief("Change the melody. Keep the melody unchanged.", { roles: [briefRole("change", "lead", "Change the melody"), briefRole("preserve", "lead", "Keep the melody unchanged")] }, melody);
   expect(brief.roles).toMatchObject([{ kind: "preserve" }]);
   expect(brief.rejected).toEqual([expect.objectContaining({ reason: expect.stringContaining("same scope") })]);
+});
+
+it("can thin Counterweight's Drop hats when the kick and snare must stay", () => {
+  const score = buildReference(getTemplateReference("trap-v1"));
+  const change = "thin the hi-hats in the six-bar Drop", keep = "Keep the kick and snare";
+  const outside = "keep the hats in the other sections as they are";
+  const bass = "Keep the sliding 808";
+  const direction = `In Counterweight, ${change}. ${keep}, and ${outside}. ${bass}.`;
+  const brief = capturedBrief(direction, {
+    roles: [briefRole("change", "drums", change, "Drop", true), briefRole("preserve", "drums", keep, "Drop"),
+      ...["Still air", "Suspended", "Counterweight", "Settle"].map(s => briefRole("preserve", "drums", outside, s))],
+    keep: [briefKeep(keep, { partId: "drums" }, "Drop"), briefKeep(bass, { partId: "bass" })]
+  }, score);
+  expect(brief.roles).toMatchObject([{ kind: "change", section: { sectionId: "s2" }, reduceDensity: true }]);
+  expect(nativeBriefPreservation(brief, score).namedParts.map(p => p.id)).toEqual(["bass"]);
+  expect(brief.guidance.map(g => g.quote)).toEqual([keep, outside]);
+  expect(brief.rejected).toEqual([]);
+
+  for (const all of ["Keep the whole kit unchanged, including the kick and snare", "Keep the entire backing unchanged, including the snare"]) {
+    const locked = capturedBrief(all, { roles: [briefRole("preserve", "drums", all)] }, score);
+    expect(nativeBriefPreservation(locked, score).namedParts.map(p => p.id)).toEqual(["drums"]);
+  }
+  const separate = structuredClone(score);
+  separate.parts.find(p => p.id === "drums")!.name = "Kick";
+  const one = capturedBrief("Keep the Kick unchanged", { keep: [briefKeep("Keep the Kick unchanged", { partId: "drums" })] }, separate);
+  expect(nativeBriefPreservation(one, separate).namedParts.map(p => p.id)).toEqual(["drums"]);
 });
 
 
