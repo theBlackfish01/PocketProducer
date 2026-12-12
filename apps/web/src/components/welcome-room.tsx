@@ -12,9 +12,9 @@ export function WelcomeRoom({ busy, onCreate }: { busy: boolean; onCreate(): voi
   return <section className="welcome-room" aria-labelledby="welcome-title">
     <div className="welcome-hero">
       <div className="welcome-copy">
-        <p className="welcome-kicker">A little idea. Room to grow.</p>
+        <p className="welcome-kicker"><span>New</span> Fuller bass and livelier hooks in all nine templates</p>
         <h1 id="welcome-title">Make room for your next idea.</h1>
-        <p className="welcome-deck">Turn a few words into an editable arrangement. Find its shape, follow your curiosity, and make it yours.</p>
+        <p className="welcome-deck">Start with a few words or try a template. Shape your arrangement here, then take it into Audiotool.</p>
         <Button size="lg" onClick={onCreate} disabled={busy}>New session <ArrowRight aria-hidden="true" /></Button>
       </div>
       <div className="welcome-art" aria-hidden="true">

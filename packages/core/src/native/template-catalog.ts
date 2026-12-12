@@ -29,8 +29,24 @@ export const newArrangementTemplates = [
   { id: "trap-v1", foundationId: "trap-v1", title: "Counterweight", style: "Half-time trap", bpm: 144, beats: 4, bars: 20, description: "A bell hangs over a dry half-time snare. A sliding 808 answers the kick after the break." },
 ] as const
 export type StarterFamilyId = OriginalFamilyId | (typeof newArrangementTemplates)[number]["id"]
-export const arrangementTemplates = [...revisedArrangementTemplates, ...newArrangementTemplates]
-const editions = [...arrangementTemplates, ...originalArrangementTemplates]
+export const previousArrangementTemplates = [...revisedArrangementTemplates, ...newArrangementTemplates]
+function performance<const Id extends string>(source: (typeof previousArrangementTemplates)[number], id: Id, description: string) {
+  return { ...source, id, previousId: source.id, description }
+}
+
+export const arrangementTemplates = [
+  performance(revisedArrangementTemplates[0], "french-house-v3", "A clipped disco hook, an octave bass and a suspended turnaround before the kick returns."),
+  performance(revisedArrangementTemplates[1], "broken-beat-v3", "Late electric keys slip under a falling bell. A second voice finishes the phrase."),
+  performance(revisedArrangementTemplates[2], "chamber-waltz-v3", "A glass melody climbs above the strings. The viola answers as the harmony settles."),
+  performance(revisedArrangementTemplates[3], "synthwave-v3", "A pulsing bass falls away. An arpeggio and a rising lead bring the motor back."),
+  performance(revisedArrangementTemplates[4], "bossa-nova-v3", "Syncopated plucks and a soft reed trade phrases over a winding bass line."),
+  performance(revisedArrangementTemplates[5], "tidal-ambient-v3", "A high bell drifts over slow swells. A lower voice carries the tune between the swells."),
+  performance(newArrangementTemplates[0], "two-step-v2", "A skipping sub answers three clipped notes. The last note echoes into the break."),
+  performance(newArrangementTemplates[1], "dub-v2", "Offbeat organ, one-drop drums and a reed call that leaves echoes in the gaps."),
+  performance(newArrangementTemplates[2], "trap-v2", "A bell rings out alone. Muted keys answer, then a sliding 808 carries the return."),
+] as const
+export const archivedArrangementTemplates = [...originalArrangementTemplates, ...previousArrangementTemplates]
+const editions = [...arrangementTemplates, ...archivedArrangementTemplates]
 export const arrangementTemplateIds = editions.map(template => template.id)
 export type ArrangementTemplate = (typeof editions)[number]
 export type ArrangementTemplateId = ArrangementTemplate["id"]

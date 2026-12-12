@@ -84,8 +84,34 @@ describe("symbolic construction shortcuts", () => {
     expect(materializedNotes(applyNativeOperations(applyNativeOperations(doc, [hits(false)]), [hits(true)]), "bass")).toHaveLength(4);
   });
 
+  it("keeps every offbeat of a dense eight-bar comp across repeats and the final landing", async () => {
+    const doc = room(32);
+    const progression = { kind: "chordProgression", sectionIds: ["intro", "main"],
+      chords: ["Am7", "Fmaj7", "Dm7", "G7"].map(symbol => ({ symbol, bars: 2 })),
+      comp: { partId: "keys", voices: 4, pattern: "stabs" }, ending: { symbol: "Am7", bars: 1 } };
+    const ops = compileToolOperations([progression], doc);
+    expect(ops).toEqual(compileToolOperations([progression], doc));
+    expect(ops.flatMap(op => op.kind === "sequenceSectionPattern" ? [op.hits.length] : [])).toEqual([96, 32]);
+    const after = applyNativeOperations(doc, ops);
+    const notes = materializedNotes(after, "keys");
+    expect(notes).toHaveLength(31 * 16 + 4);
+    expect(new Set(notes.map(note => note.id)).size).toBe(notes.length);
+    for (let beat = 0; beat < 31 * 4; beat++) {
+      const chord = notes.filter(note => note.startTick === beat * 960 + 480);
+      expect(new Set(chord.map(note => note.pitch)).size).toBe(4);
+    }
+    expect(notes.filter(n => n.startTick === 31 * 3840 && n.durationTicks === 3840)).toHaveLength(4);
+    expect(() => compileToolOperations([progression], after)).toThrow(/already plays/);
+    await validateNativeOffline(after);
+  });
+
   it("keeps compiled patterns inside the operation limits as correctable replies", () => {
+    expect(() => compileToolOperations([{ kind: "chordProgression", sectionIds: ["intro"],
+      chords: ["Am", "C", "F", "G"].map(symbol => ({ symbol, bars: 0.25 })),
+      comp: { partId: "keys", pattern: "backbeat" } }], room(8, { numerator: 3, denominator: 4 }))).toThrow(/no attacks/);
     const sevenFour = room(8, { numerator: 7, denominator: 4 });
+    expect(() => compileToolOperations([{ kind: "chordProgression", sectionIds: ["intro"], chords: [{ symbol: "Am7", bars: 8 }], comp: { partId: "keys", pattern: "stabs" } }], sevenFour))
+      .toThrow(/limit 192/);
     expect(() => compileToolOperations([{ kind: "chordProgression", sectionIds: ["intro"], chords: [{ symbol: "Am", bars: 4 }, { symbol: "F", bars: 4 }], bass: { partId: "bass", pattern: "pulse-eighths" } }], sevenFour))
       .toThrow(/bass needs 112 notes per cycle \(limit 96\)/);
     // A half-bar chord in 3/4 (1.5 beats) never leaks a note into the next chord.

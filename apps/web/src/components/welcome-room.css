@@ -16,7 +16,8 @@
 .welcome-room { margin-block: 24px 48px; }
 .welcome-hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); overflow: hidden; border: 1px solid var(--border); border-radius: 24px; background: var(--card); }
 .welcome-copy { position: relative; z-index: 1; padding: clamp(28px, 4vw, 64px); }
-.welcome-kicker { margin: 0 0 20px; color: var(--forest); font-size: .75rem; font-weight: 600; letter-spacing: .06em; }
+.welcome-kicker { display: flex; align-items: center; gap: 9px; margin: 0 0 20px; color: var(--forest); font-size: .82rem; font-weight: 500; line-height: 1.45; text-wrap: balance; }
+.welcome-kicker span { padding: 3px 8px; border-radius: 6px; background: #f9e3d5; color: #923715; font-size: .66rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
 .welcome-copy h1 { max-width: 11ch; margin: 0; font: 400 clamp(2.6rem, 4.6vw, 5rem)/1.03 var(--font-heading); letter-spacing: -.045em; text-wrap: balance; }
 .welcome-deck { max-width: 38ch; margin: 24px 0 30px; color: var(--muted-foreground); font-size: 1rem; line-height: 1.65; }
 .welcome-art { position: relative; min-height: 360px; overflow: hidden; background: var(--forest); }
@@ -36,6 +37,12 @@
 .welcome-music-lane:nth-child(4) i:nth-child(2) { grid-column: 5 / span 4; }
 .welcome-music-lane:nth-child(4) i:last-child { grid-column: 10 / span 2; }
 .welcome-music-lane:nth-child(5) i { background: #7c8d6c; height: 9px; }
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .welcome-music { transition: transform 200ms ease-out; }
+  .welcome-copy:has(button:enabled:is(:hover, :focus-visible)) + .welcome-art .welcome-music { transform: translateY(-4px) rotate(-5deg); }
+  .welcome-copy button svg { transition: transform 160ms ease-out; }
+  .welcome-copy button:enabled:is(:hover, :focus-visible) svg { transform: translateX(3px); }
+}
 .welcome-features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 3vw, 48px); margin: 38px 0 0; padding-inline: 8px; }
 .welcome-feature-mark { display: flex; align-items: center; gap: 12px; color: var(--forest); }
 .welcome-feature-mark span { color: var(--muted-foreground); font-size: .7rem; }

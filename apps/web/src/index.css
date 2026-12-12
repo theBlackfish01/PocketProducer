@@ -294,13 +294,22 @@ button:disabled { cursor: not-allowed; }
 .source-select { margin-left: auto; padding: 5px; }
 .source-select input { width: 17px; height: 17px; accent-color: var(--primary); }
 .side-empty { margin: 0; color: var(--muted-foreground); font-size: .78rem; line-height: 1.45; }
-.sound-family-list { display: grid; gap: 9px; margin-top: 12px; }
-.sound-family-list > div { display: flex; align-items: center; gap: 11px; }
-.sound-family-list > div > span:last-child { display: grid; gap: 1px; }
-.sound-family-list strong { font-size: .8rem; font-weight: 590; }
-.sound-family-list small { color: var(--muted-foreground); font-size: .71rem; }
-.family-icon { display: grid; place-items: center; width: 28px; height: 28px; color: var(--forest); font-size: 1.22rem; }
-.family-icon.rhythm, .family-icon.effects { color: var(--primary); }
+.sound-family-list { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.sound-family-list button { border-radius: 99px; min-height: 36px; gap: 5px; padding-inline: 10px; font-size: .8rem; color: var(--forest); }
+.sound-family-list button[aria-pressed="true"] { background: var(--forest); border-color: var(--forest); color: white; }
+.sound-ideas .native-library-results { margin-top: 10px; }
+.sound-ideas .native-library-results li { align-items: start; padding: 14px; gap: 12px; }
+.sound-ideas .native-library-results small { font-size: .8rem; line-height: 1.45; margin-top: 3px; }
+.sound-ideas .native-library-results button { color: var(--forest); font-size: .8rem; gap: 4px; }
+.sound-ideas .native-library-results summary { padding-bottom: 0; }
+@media (max-width: 600px) {
+  .sound-family-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sound-family-list button { padding-inline: 4px; }
+  .sound-family-list button, .sound-ideas .native-library-results button { min-height: 44px; }
+}
+@media (max-width: 360px) {
+  .sound-family-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .native-palette { margin-top: 13px; }
 .native-palette summary { font-size: .75rem; }
 .native-capability-grid { display: grid; grid-template-columns: 1fr; max-height: 260px; overflow-y: auto; }

@@ -1,5 +1,47 @@
 # Live implementation status
 
+## Listening release checks — 2026-12-13
+
+The full integration rerun passed all 223 tests on an isolated PostgreSQL database with the existing timeouts, including the worker and retention cases mentioned below. The final local production build also passed all three hosted fixtures and static course verification. This release ships nine new template IDs alongside 15 earlier editions and needs no database migration or configuration changes. A template selected with an empty direction and no sources uses the saved score directly. Verify the welcome note, playback, seeking and an unchanged template on Railway after rollout. Audio previews use reference instruments.
+
+## Welcome and template interactions — 2026-12-13
+
+The local listening branch announces the nine updated arrangements above the welcome headline. The composer shows an example when blank and the cover, tempo, length and style or saved edition after selection. The player can select its template while the user browses other rows. On phones the prompt tools align in two columns. See the [design notes](design-system.md#template-previews-and-selection--2026-12-13). No generation, spend, copy or deployment behavior changed.
+
+Local `pnpm check` passed (407 unit tests, lint, types and build), as did `pnpm test:e2e` (27) and `pnpm test:visual` (38). Reviewing the built site in Chromium revealed a header-only flash on close. The dialog now keeps its rows until the fade ends and immediately releases audio. Rebuilt, linted the affected files, reran all seven template journeys and checked the closing frames. Local recording at `.local/reviews/interaction-2026-12-13/pocket-producer-interactions.mp4` uses fixture data and the Mercury Arcade reference MP3. Desktop and emulated phone layouts inspected, including 320 px and reduced motion. No live deployment or physical phone check.
+
+## Fuller hooks and section contrast — 2026-12-13
+
+On `codex/producer-listening-review`, the nine unshipped templates have revised lead and bass patches, a different rhythm when the hook returns and a supporting phrase that leaves before the ending. The 15 published scores and recordings are unchanged. The [listening notes](template-harmony-and-effects-2026-12-12.md#how-the-hook-comes-back) cover four chart references, the score changes and the limits of the preview instruments. The local comparison in `.local/reviews/depth-2026-12-13/spectrograms.html` includes all nine pairs. With both sets of scores played through the same offline instruments, the median lift from groove to returning hook increased from 1.1 to 2.1 dB.
+
+`pnpm check` passed with 407 unit tests. `pnpm eval:starters` verified 18 offline SDK readbacks. All 58 finishing and recovery integration cases and three local hosted-browser tests passed. No paid runs, new Studio copies or deployment. The next listening check is the balance of the bell, bass and backbeat in Counterweight in Studio.
+
+## Template transitions and listening checks — 2026-12-12
+
+On the local listening branch, all nine unshipped editions now carry a part through the break. Short sounds pick up the rhythm, longer ones carry a moving note. Four have a quiet supporting part in the written arrangement only. New backing scores follow the supplied chords. A shorter drum pickup and a gentler top register help the lead return. The [listening notes](template-harmony-and-effects-2026-12-12.md) include reference tracks, timing and limits. All 15 published editions keep their own recordings and notes.
+
+Open `.local/reviews/flow-2026-12-12/spectrograms.html` for synchronized A/B playback. A is the local harmony pass immediately before this revision. B is the current local preview. The final pair is an earlier Counterweight preview and an existing private Studio excerpt. No new live rendering, project copies, paid requests or deployments. The comparison and its sources stay local, outside the product. Next check the bell and chord levels separately in Studio with approval. Four templates still use the same 2/6/4/6/2 bar layout.
+
+Local checks passed `pnpm check` (407 unit cases, types, lint and build), `pnpm eval:starters` (18 offline SDK documents), the finishing and recovery integration file (58) and `pnpm test:hosted` (3 local fixtures). Separate browser checks exercised the comparison at 1220 px and 390 px. Five stereo test tones checked frequency and level calibration.
+
+## Template harmony and effects — 2026-12-12
+
+The local listening branch now has [nine newly scored editions](template-harmony-and-effects-2026-12-12.md) alongside the 15 unchanged older scores and recordings. The new editions lower the backing voicings, vary the chords around returning hooks, keep one shared acoustic space and automate the lead send at phrase endings. Six use a tempo delay where a first repeat fits. Three lift the reverb briefly. Counterweight lets the bell speak before the keys answer. Listening also led to lighter house and synthwave snares. The picker distinguishes original and intermediate editions in saved drafts.
+
+Luna receives short guidance on fitting chords to melody, voice leading, rhythmic replies, register and effects via the existing summaries. The scene menu crossed its 50,000-byte regression threshold when the new IDs were added. Shortening tool descriptions restored the margin without dropping historical choices or increasing limits. A scripted producer test checks delivery of both guides. No additional model or review stage was introduced.
+
+Compared reference audio by ear and exported all nine scores and nine melody-free foundations with the offline Nexus SDK. The self-contained comparison player and samplers are in `.local/reviews/production-harmony-2026-12-12/`. Check the opening bell against the keys in Counterweight and the repeat after the reed in Lantern Sound when Studio testing is authorized. These recordings use reference instruments. This pass made no paid requests, external project copies or deployment.
+
+Local verification passed `pnpm check` (407 unit tests, lint, types and production build), `pnpm eval:starters` (18 offline SDK exports), `pnpm test:e2e` (26) and `pnpm test:hosted` (3, including seeking all 24 MP3s). The latest full `pnpm test:integration` run passed 221 of 223 cases. The sound-craft worker fixture and retention case both passed separately under their original limits. The latter took 4.55 seconds of a five-second timeout. Chromium desktop and phone-size screenshots for the library and comparison player were inspected. The temporary integration database was removed.
+
+## Listening and production review — 2026-12-12
+
+The local branch `codex/producer-listening-review` starts at `caeda75`. Review of November’s speed experiment supported direct GM choices on fresh scenes. The shared-instrument shortcut stays out pending a collision-aware design. The producer now explains how to replace the placeholder atomically, introduces the sound of each recipe, and puts optional GM discovery in the library menu during first composition. A connected scene still pins its instrument or kit. Rhythmic comping can express up to 192 hits in two bounded operations. The first 96 and remaining notes use the same cycle origin. The bass limit, batch validation, review, versioning and spend rules are unchanged.
+
+The picker keeps the active preview transport accessible while browsing and returns focus to the chosen edition. Sound ideas filter by role. Changing from sample search to presets clears the previous audition. The opening of Counterweight sounded markedly different in Studio from its reference preview. Neither existing arrangements nor their audio files changed. The next listening experiment should isolate the backing chord and bell before adjusting the mix. Very large histories can still reach the provider input guard during framework summarization.
+
+Local verification passed `pnpm check` (397 unit tests, lint, types and production build), `pnpm test:integration` (221), `pnpm test:e2e` (25), `pnpm test:visual` (38) and `pnpm test:hosted` (3 local hosted-mode fixtures). Chromium desktop and emulated phone screenshots were inspected. Existing QA projects were auditioned in Studio. The private report, comparison audio and replay scripts live under `.local/reviews/production-listening-2026-12-12/`. No new paid generations, external copies or deployment. Latency and musical preference changes still require a matched live comparison.
+
 ## Counterweight follow-up — 2026-12-04
 
 The five review reproductions below now have regression coverage. New captures can preserve the played hits of named kit voices in specific sections while editing other voices. Previous captures retain their original checks. The interpreter requests verbatim lists, and the server can recover the two observed shortened quotations from unambiguous source text. A later scene that asks to follow an existing expressive kit receives a correctable request for its swing and grid. Starter discovery skips explicitly excluded styles. The offline monophonic preview renderer consumes coincident attacks without losing later notes. The current Counterweight preview has no such attacks.

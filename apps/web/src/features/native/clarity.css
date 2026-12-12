@@ -37,10 +37,20 @@
 
 /* One composition surface: the music stays primary; controls reveal detail. */
 .producer-room.is-start .room-hero { min-height: 0; margin-bottom: 24px; }
-.producer-room.is-start .room-hero h1 { font-size: clamp(2.4rem, 4.1vw, 4.3rem); max-width: 15ch; }
-.producer-room.is-start .room-hero p { max-width: 45ch; }
+.producer-room.is-start .room-hero h1 { font-size: clamp(2.4rem, 4.1vw, 4.3rem); max-width: 15ch; text-wrap: balance; }
+.producer-room.is-start .room-hero p { max-width: 45ch; text-wrap: pretty; }
 .session-start-form { max-width: 100%; padding: 0; }
+.session-start-form .direction-section { margin: 0; border: 0; }
 .session-start-form .native-composer { margin: 0; padding: 24px; }
+.session-start-form .native-composer:has(textarea:focus) {
+  border-color: var(--forest);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--forest) 12%, transparent), 0 10px 25px #18251f12;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .session-start-form .native-composer { transition: border-color 160ms, box-shadow 160ms; }
+  .direction-submit svg:last-child { transition: transform 160ms ease-out; }
+  .direction-submit:enabled:is(:hover, :focus-visible) svg:last-child { transform: translateX(3px); }
+}
 .producer-room.is-start .native-composer textarea { min-height: 170px; }
 .direction-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
 .direction-footer .prompt-helper-actions { margin: 0; gap: 8px; }
@@ -75,11 +85,17 @@
 .producer-room.is-early .producer-feed { max-height: 45dvh; }
 @media (max-width: 700px) {
   .session-start-form .native-composer { padding: 16px; }
+  .producer-room.is-start .native-composer textarea { min-height: 118px; }
   .direction-footer { gap: 12px; }
   .direction-submit { width: 100%; margin: 0; min-height: 48px; }
   .direction-footer .prompt-helper-actions { gap: 8px; }
   .workspace-tool-dialog[data-slot="dialog-content"] { padding: 20px; }
   .producer-room.is-start .room-hero { margin-bottom: 16px; }
+}
+@media (max-width: 560px) {
+  .session-start-form .prompt-helper-actions { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .session-start-form .prompt-helper-actions button { padding-inline: 5px; min-height: 44px; }
+  .session-start-form .prompt-helper-actions button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @media (max-width: 700px) {
   .topline { display: none; }

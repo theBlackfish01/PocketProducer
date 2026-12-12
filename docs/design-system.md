@@ -1,5 +1,11 @@
 # Listening Room design system
 
+## Template previews and selection — 2026-12-13
+
+The welcome page uses its existing line above the headline for the update on bass and hooks. The cover art on the template button matches the preview list. A green edge marks the row playing now. **Selected** marks the draft choice, which can differ from the preview. **Use** in the player applies that preview even if its row has scrolled away. It uses the same selection path as the row, preserves the prompt and returns focus to the template button. The button shows tempo and length, with an edition label on older drafts.
+
+Motion responds to hover, focus, playback and selection. With reduced motion, keep the colour and focus cues and skip the movement. A small phone has two columns of prompt tools, full-width template descriptions and a separate submit row. Check the longest title at 320 px, keyboard focus, failed previews, and draft restoration in the template picker tests.
+
 ## Direction checks, layout fit and in-place feedback — 2026-10-08
 
 Same owned components and tokens (Base UI Button/Dialog/Select, Lucide, `wayfinding.css`, `clarity.css`); no new dependency or primitive family.

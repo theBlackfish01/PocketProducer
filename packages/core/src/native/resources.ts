@@ -45,7 +45,7 @@ export function profileOwnedSourceWav(bytes: Buffer): NativeSourceProfile {
 /** The eight General MIDI drum kits in the pinned Audiotool catalog, by slug. */
 export const gmDrumKits = ["standard-kit", "room-kit", "power-kit", "electronic-kit", "analog-kit", "jazz-kit", "brush-kit", "orchestra-kit"] as const;
 /** A short palette of GM instrument slugs to offer by name; the catalog has 128. */
-export const gmInstrumentPalette = ["acoustic-piano", "electronic-piano-1", "vibraphone", "marimba", "celesta", "nylon-guitar", "clean-guitar", "acoustic-bass", "fingered-bass", "fretless-bass", "string-ensemble", "pizzicato-strings", "harp", "choir-aahs", "flute", "muted-trumpet", "tenor-sax", "jazz-organ"] as const;
+export const gmInstrumentPalette = ["acoustic-piano", "electronic-piano-1", "vibraphone", "marimba", "celesta", "nylon-guitar", "clean-guitar", "overdriven-guitar", "acoustic-bass", "fingered-bass", "picked-bass", "fretless-bass", "string-ensemble", "pizzicato-strings", "harp", "choir-aahs", "flute", "muted-trumpet", "tenor-sax", "jazz-organ"] as const;
 export const NATIVE_RECIPE_VERSION = "local-palette-v3";
 export const nativePresetRecipes = [
   { id: "soft-glass", styles: ["ambient", "lo-fi", "cinematic"], name: "Soft glass", character: "Rounded sustained keys with a long attack", role: "harmony", provenance: "Pocket Producer original parameter recipe; unheard", device: { type: "heisenberg", parameters: { "operatorA.gain": 0.5, "operatorB.gain": 0.16, "operatorB.modulationFactorA": 0.18, "filter.cutoffFrequencyHz": 1700, "envelopeMain.attackTimeNormalized": 0.34, "envelopeMain.sustainFactor": 0.72 } }, effects: [{ type: "stompboxReverb", parameters: { roomSizeFactor: 0.58, mix: 0.23 } }] },

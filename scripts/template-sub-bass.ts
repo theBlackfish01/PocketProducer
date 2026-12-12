@@ -3,7 +3,7 @@ import type { materializedNotes } from "@pocket/core";
 const tau = Math.PI * 2;
 // Keep one oscillator for this legato part. Only overlapping notes bend
 // into their successor, following the written performance and patch glide.
-export function subBass(track: Float32Array, notes: ReturnType<typeof materializedNotes>, secondsPerTick: number, glideMs: number, rate: number) {
+export function subBass(track: Float32Array, notes: ReturnType<typeof materializedNotes>, secondsPerTick: number, glideMs: number, rate: number, octave = 0) {
   const framesPerTick = secondsPerTick * rate;
   const glideFrames = Math.max(1, Math.round(glideMs * rate / 1000));
   let phase = 0, hz = 0, targetHz = 0, ratio = 1, glideEnd = 0;
@@ -28,6 +28,7 @@ export function subBass(track: Float32Array, notes: ReturnType<typeof materializ
     hz = frame < glideEnd ? hz * ratio : targetHz;
     phase = (phase + tau * hz / rate) % tau;
     gain += frame < release ? (velocity - gain) * attack : -gain * decay;
-    track[frame] = gain * Math.tanh(1.45 * Math.sin(phase));
+    // The upper oscillator shares the glide and follows the same phase.
+    track[frame] = gain * Math.tanh(1.45 * (Math.sin(phase) + octave * Math.sin(2 * phase)));
   }
 }

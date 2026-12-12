@@ -11,7 +11,7 @@ import { listProjects, requireProject, abandonNativePartialJob, interpretNativeD
 import { completeProviderEffect, failProviderEffect, reconcileNativeStepConflict } from "@pocket/core";
 import { materializedNotes, nativeDocumentSchema, nativeMusicHash, nativePresetRecipes } from "@pocket/core";
 import { nativeReviewResponseFormat } from "@pocket/core/test-support";
-import { buildReference, originalStarterReferences, starterReferences } from "@pocket/core/test-support";
+import { buildReference, originalStarterReferences, previousStarterReferences, starterReferences } from "@pocket/core/test-support";
 import { loadNativeSteps } from "@pocket/core";
 
 let owner = "";
@@ -55,7 +55,7 @@ async function prepared(profile: "standard" | "extended" = "standard", model = "
   return { job, session };
 }
 
-it.each(["tidal-ambient-v1", "tidal-ambient-v2", "trap-v1"])("saves the selected %s score unchanged without invoking a model when no customization was requested", async (id) => {
+it.each(["tidal-ambient-v1", "tidal-ambient-v2", "trap-v1", "tidal-ambient-v3", "trap-v2"])("saves the selected %s score unchanged without invoking a model when no customization was requested", async (id) => {
   const project = await createProject(owner, "Template as written");
   const selected = findArrangementTemplate(id)!;
   const direction = templateStartingDirection(selected);
@@ -66,13 +66,13 @@ it.each(["tidal-ambient-v1", "tidal-ambient-v2", "trap-v1"])("saves the selected
   await processJob((await claimJobById(made.id, "template-as-written"))!, { scriptedModel: model, scriptedReviewer: reviewer, library: createNativeLibrary(null) });
   expect(await jobSnapshot(owner, made.id)).toMatchObject({ state: "succeeded" });
   const saved = (await nativeSnapshot(owner, project.id)).current!.document;
-  expect(nativeMusicHash(saved)).toBe(nativeMusicHash(buildReference([...starterReferences, ...originalStarterReferences].find(ref => ref.id === selected.id)!)));
+  expect(nativeMusicHash(saved)).toBe(nativeMusicHash(buildReference([...starterReferences, ...previousStarterReferences, ...originalStarterReferences].find(ref => ref.id === selected.id)!)));
   expect([model.callCount, reviewer.callCount]).toEqual([0, 0]);
 });
 
 it("binds the brief to the chosen template and edits its real score through the worker", async () => {
   const project = await createProject(owner, "Chosen template");
-  const templateId = "bossa-nova-v2";
+  const templateId = "bossa-nova-v3";
   const reference = buildReference(starterReferences.find(ref => ref.id === templateId)!);
   const direction = "Keep the bass and bring the lead down a little.";
   const checked = await interpretNativeDirection(owner, project.id, randomUUID(), { direction, templateId, expectedHeadId: null }, scriptedBrief({}));
@@ -102,7 +102,7 @@ it("binds the brief to the chosen template and edits its real score through the 
 
 it("saves and replays a Drop hat edit from a checked Counterweight direction", async () => {
   const project = await createProject(owner, "Counterweight hat edit");
-  const templateId = "trap-v1";
+  const templateId = "trap-v2";
   const original = buildReference(starterReferences.find(ref => ref.id === templateId)!);
   const direction = "Thin the hats in the Drop. Keep the kick and snare.";
   const checked = await interpretNativeDirection(owner, project.id, randomUUID(), { direction, templateId, expectedHeadId: null }, scriptedBrief({
@@ -121,7 +121,7 @@ it("saves and replays a Drop hat edit from a checked Counterweight direction", a
   expect(await jobSnapshot(owner, job.id)).toMatchObject({ state: "succeeded" });
   const saved = (await nativeSnapshot(owner, project.id)).current!.document;
   expect(materializedNotes(saved, "drums").length).toBeLessThan(materializedNotes(original, "drums").length);
-  expect((await loadNativeSteps(job.id)).map(s => s.key)).toEqual(["template-trap-v1", "drop-hats"]);
+  expect((await loadNativeSteps(job.id)).map(s => s.key)).toEqual(["template-trap-v2", "drop-hats"]);
   const replay = new NativeToolSession(job, seedNativeDocument(direction), true, createNativeLibrary(null));
   await replay.replay();
   expect(nativeMusicHash(replay.document)).toBe(nativeMusicHash(saved));
@@ -821,6 +821,31 @@ it("pins a GM kit named on a scene part, writes its groove and shared reverb, an
   expect(new Set(hits.map((note) => Math.round(note.velocity * 10))).size).toBeGreaterThanOrEqual(3);
   expect(current.reverbBus).toMatchObject({ id: "shared-room" });
   expect(current.parts.find((item) => item.id === "keys")!.sends).toEqual([{ busId: "shared-room", gain: 0.16 }]);
+
+  const retryJob = await create();
+  const unknown = { ...scene, parts: [{ ...scene.parts[0], kit: undefined, instrument: "unknown-sound" }, scene.parts[1]] };
+  const retry = fakeModel().respondWithTools([{ name: "compose_native_scene", args: unknown }])
+    .respondWithTools([{ name: "select_native_tools", args: { focus: "library" } }])
+    .respondWithTools([{ name: "search_gm_sounds", args: { query: "brush", family: "drums" } }])
+    .respondWithTools([{ name: "compose_native_scene", args: scene }])
+    .respond(new AIMessage("Finished"));
+  const menus: string[][] = [];
+  const bind = retry.bindTools.bind(retry);
+  retry.bindTools = (tools) => { menus.push(tools.flatMap(entry => "name" in entry && typeof entry.name === "string" ? [entry.name] : [])); return bind(tools); };
+  await processJob(retryJob, { scriptedModel: retry, library });
+  expect(menus[0]).toContain("compose_native_scene");
+  expect(JSON.stringify(retry.calls[0]!.messages)).toContain("picked-bass");
+  expect(JSON.stringify(retry.calls[0]!.messages)).toContain("Fit chords to the hook");
+  expect(JSON.stringify(retry.calls[0]!.messages)).toContain("Check existing inserts and sends");
+  expect(JSON.stringify(retry.calls[0]!.messages)).toContain("Never remove the only part separately");
+  expect(menus[0]).not.toContain("inspect_gm_sound");
+  expect(menus[0]).not.toContain("search_gm_sounds");
+  expect(JSON.stringify(retry.calls[1]!.messages)).toContain("select the library menu");
+  expect(menus[2]).toEqual(expect.arrayContaining(["search_gm_sounds", "inspect_gm_sound", "compose_native_scene"]));
+  expect(JSON.stringify(retry.calls[3]!.messages)).toContain("Brush Drum Kit");
+  expect((await jobSnapshot(owner, retryJob.id)).state).toBe("succeeded");
+  expect((await nativeDraftView(owner, retryJob.projectId, retryJob.id)).stepCount).toBe(1);
+
   // Without a library the same scene is a correctable reply and nothing is committed.
   const offline = await create();
   const fallback = { stepKey: "steps", replaceSeed: true, structure: scene.structure, parts: [{ id: "drums", name: "Drums", role: "percussion", recipe: "dry-step-kit", gain: 0.7, pan: 0 }],

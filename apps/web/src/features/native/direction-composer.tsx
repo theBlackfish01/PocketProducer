@@ -108,7 +108,7 @@ export function DirectionComposer(props: Props) {
       <label htmlFor="native-direction" className="sr-only">Describe your arrangement</label>
       <Textarea id="native-direction" value={props.direction} maxLength={32_768} onChange={(event) => {
         controller.current?.abort(); controller.current = null; setPending(false); setMessage(null); props.onDirection(event.target.value)
-      }} placeholder={props.revision ? "A little more movement here. Keep the bass and melody…" : props.selectedTemplate ? "What would you change? Leave this blank to start with the template as arranged." : "A mood, a rhythm, a place. What does your music feel like?"} disabled={props.busy} />
+      }} placeholder={props.revision ? "A little more movement here. Keep the bass and melody…" : props.selectedTemplate ? "What would you change? Leave this blank to start with the template as arranged." : "Try “Warm house chords, a shuffling beat and a bassline that drops out before the hook.”"} disabled={props.busy} />
       {props.protectedNames.length ? <p className="direction-kept">Keep unchanged: {props.protectedNames.join(", ")}</p> : null}
       <div className="direction-footer"><div className="prompt-helper-actions">
         {!props.active && !helperUnavailable && (props.direction.trim() || !props.revision) ? <Button type="button" variant="ghost" size="sm" aria-label={pending ? undefined : props.direction.trim() ? "Rewrite prompt" : "Inspire me"} onClick={() => void assist()} disabled={props.busy || pending}><Sparkles size={15} />{pending ? props.direction.trim() ? "Rewriting…" : "Finding an idea…" : props.direction.trim() ? "Rewrite" : "Inspire me"}</Button> : null}

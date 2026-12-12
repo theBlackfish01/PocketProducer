@@ -6,6 +6,7 @@ import { readNativeRecipe } from "./resources.js";
 import type { NativeBrief } from "./brief.js";
 import { arrangementTemplateIds, arrangementTemplates, originalArrangementTemplates, starterFamilyId, type StarterFamilyId } from "./template-catalog.js";
 import { arrangePerformance, phrase, type Attack, type KitBar } from "./starter-performance.js";
+import { isCharacterEffect, starterMix, voiceEnsemble } from "./starter-mix.js";
 
 // These version IDs describe musical content. Keep the old definition when publishing a new version.
 export const starterSchema = z.object({
@@ -141,14 +142,24 @@ export function arrangeStarter(input: Starter, structure: Structure, requestedMe
   const landing = parse(input.landing);
   const chords = Array.from({ length: structure.bars }, (_, i) => i === structure.bars - 1 ? landing : cycle[i % cycle.length]!);
   const bassLine = family === "trap-v1" ? bassRootLine(chords.map(c => c.bass), 28, 43) : bassRootLine(chords.map(c => c.bass), 36, 51);
-  const voicings = voiceProgression(chords, { register: spacious ? [54, 78] : [53, 77], voices: 4, style: spacious ? "open" : "close", extensions: "as-written" });
+  const mix = starterMix(input.id);
+  // Leave the upper octave to the hook. Retain two full octaves for inversions
+  // and doubled roots when the producer writes its own chord cycle.
+  const lowKeys = house || family === "broken-beat-v1" || waltz;
+  const register: [number, number] = mix ? (lowKeys ? [47, 70] : [49, 72]) : (spacious ? [54, 78] : [53, 77]);
+  const voicings = voiceProgression(chords, { register, voices: 4, style: spacious ? "open" : "close", extensions: "as-written" });
   const bass = voice("bass", sound.names[0], "bass", sound.bass, spacious ? .54 : .71, 0);
-  const keys = voice("keys", sound.names[1], "harmony", sound.keys, spacious ? .50 : .52, -.13);
+  const keys = voice("keys", sound.names[1], "harmony", sound.keys, mix?.keys ?? (spacious ? .50 : .52), -.13);
   const parts = [bass, keys];
-  const lead = input.lead ? voice("lead", sound.names[2], "melody", sound.lead, .57, .12) : undefined;
+  const lead = input.lead ? voice("lead", sound.names[2], "melody", sound.lead, mix?.lead ?? .57, .12) : undefined;
   if (lead) parts.push(lead);
-  const drums = sound.kit ? voice("drums", sound.names[3], "percussion", sound.kit, house ? .72 : .62, 0) : undefined;
+  const drums = sound.kit ? voice("drums", sound.names[3], "percussion", sound.kit, mix?.kit ?? (house ? .72 : .62), 0) : undefined;
   if (drums) parts.push(drums);
+  if (mix) {
+    keys.effects = keys.effects.filter(isCharacterEffect);
+    voiceEnsemble(input.id, bass, keys, lead);
+    if (lead) lead.effects = lead.effects.filter(isCharacterEffect);
+  }
   const motifs: NativeDocument["motifs"] = [];
   if (!originalArrangementTemplates.some(template => template.id === input.id)) {
     arrangePerformance({ family, input, sections: structure.sections, ticks, bass, keys, lead, drums, motifs,

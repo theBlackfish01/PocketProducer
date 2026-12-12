@@ -2,7 +2,9 @@ import { sceneOperations } from "./construction-tools.js";
 import { applyNativeOperations } from "./model.js";
 import { seedNativeDocument } from "./seed.js";
 import type { Starter } from "./starters.js";
-import { newArrangementTemplates, revisedArrangementTemplates, type OriginalFamilyId } from "./template-catalog.js";
+import { arrangementTemplates, newArrangementTemplates, revisedArrangementTemplates, type OriginalFamilyId } from "./template-catalog.js";
+import { readNativeRecipe } from "./resources.js";
+import { isCharacterEffect, starterMix } from "./starter-mix.js";
 
 // Original reference melodies. The producer can load their notes without copying them into its prompt.
 // Positions and lengths are in quarter notes, including the waltz.
@@ -12,6 +14,7 @@ type Reference<Id extends Starter["id"] = Starter["id"]> = {
   id: Id; title: string; direction: string; bpm: number; beats: number;
   chords: string[]; landing: string; sections: [name: string, bars: number, energy: Starter["arc"][number], intent: string][];
   statements: Statement[]; countervoice?: { name: string; recipe: string };
+  sustain?: { name: string; recipe: string; gain: number };
 };
 
 export const originalStarterReferences: Reference<OriginalFamilyId>[] = [
@@ -272,7 +275,194 @@ const newReferences = [
     ]
   }
 ] satisfies Reference[];
-export const starterReferences = [...revisedReferences, ...newReferences];
+export const previousStarterReferences = [...revisedReferences, ...newReferences];
+
+// One harmony per bar. A twelve-bar rotation puts the returning motif back on
+// its home chord after the four-bar break in the twenty-bar arrangements.
+// The final downbeat is always the reference's landing, outside the loop.
+const progressions: Record<(typeof arrangementTemplates)[number]["id"], string[]> = {
+  "french-house-v3": ["Dm9","G9","Dm7","G9/F", "Dm9","G9","Fmaj7","Am7", "Dm9","G9","Bbmaj7","A7sus4"],
+  "broken-beat-v3": ["Eb6/9","Cm9","Fm9","Bb9", "Ebmaj7/G","Cm9","Fm9","Bb7", "Abmaj7","Gm7","Fm9","Bb7"],
+  "chamber-waltz-v3": ["Amadd9","Fmaj7","Am","Dm9", "Am","Fmaj7","Cmaj7","E7", "Am","Fmaj7","Dm9","E7"],
+  "synthwave-v3": ["F#m7","Dmaj7","Aadd9","E6", "F#m9","Dmaj7","Bm9","C#7sus4", "Bm7","Dmaj7","A/E","E6"],
+  "bossa-nova-v3": ["Dmaj9","Bm9","Em9","A6", "Dmaj7","B7","Em9","A7", "Dmaj9","Bm7","Em7","A9","Dmaj7","Bm7","A7sus4"],
+  "tidal-ambient-v3": ["Dadd9","Asus4","Bm7","Gmaj7", "D/F#","Asus4","Em7","Gmaj7", "D/A","Asus4","Bm7","Gmaj7","D/F#","Em9","Gmaj7"],
+  "two-step-v2": ["Fm9","Dbmaj7","Fm7","Bbm7", "Abmaj7","Bbm9","Fm9","Dbmaj7", "Bbm9","Dbmaj7","Eb6","C7sus4"],
+  "dub-v2": ["Gm9","Cm7","Gm7","Cm9", "Ebmaj7","Cm9","D7sus4","D7", "Gm9","Cm7","Gm7","Ebmaj7","Gm7","Cm9","D7sus4"],
+  "trap-v2": ["Gm","Ebmaj7","Gm7","Ebmaj7", "Cm9","Bb6","Gm7","Bb6", "Cm7","Ebmaj7","Gm/D","D7"]
+};
+// These phrases belong to the written arrangements only. A free composition
+// using the backing with other chords must never inherit fixed pitches.
+const transitions: Record<(typeof arrangementTemplates)[number]["id"], Pick<Reference, "statements" | "sustain"> & { intent: string }> = {
+  "french-house-v3": {
+    intent: "The kick drops away. Keep the clipped chords dancing under a string line and pass the pickup back to the pluck.",
+    sustain: { name: "Disco strings", recipe: "string-swell", gain: .34 },
+    statements: [
+      { id: "sweep", part: "sustain", name: "Strings climb under the high answer", bars: 4, at: [18],
+        events: [[.42,3.35,60,.72],[1.44,2.33,57,.61],[3.89,3.66,64,.69],[5.37,2.04,60,.58],
+          [8,3.69,69,.74],[8.45,3.03,57,.63],[11.96,2.21,67,.66],[13.95,1.46,59,.58]] },
+      { id: "foil", part: "sustain", name: "Strings catch the upbeat", bars: 2, at: [0,4,16],
+        events: [[2.5,2.83,57,.52],[3.5,2.42,53,.48],[6,1.85,59,.59]] },
+      { id: "canopy", part: "sustain", name: "Under the last clap", bars: 1, at: [11],
+        events: [[1.52,2.35,62,.55],[2.48,1.41,55,.54]] },
+      { id: "arc", part: "sustain", name: "Strings across the break", bars: 4, at: [12],
+        events: [[0,5.83,57,.57],[.06,7.6,53,.43],[5.97,1.91,59,.52],[8,3.78,60,.54],[8.15,4.72,57,.37],[12,3.45,59,.60],[13,2.8,55,.46]] },
+      { id: "rattle", part: "answer", name: "Turn the coins over", parent: "tokens", bars: 2, at: [12],
+        events: [[.73,.24,69,.59],[1.27,.23,72,.49],[1.76,.60,74,.65],[3.27,.17,72,.43],[3.54,.27,69,.49],[4.25,.37,67,.59],[5.26,.26,71,.52],[5.77,.31,69,.57],[6.51,.43,67,.61],[7.73,.21,62,.50]] },
+      { id: "flick", part: "answer", name: "Upbeat into the turn", parent: "tokens", bars: 1, at: [1,3,15],
+        events: [[.24,.22,67,.55],[1,.32,59,.66],[1.51,.23,57,.53],[2.57,.19,62,.51],[3.23,.22,65,.62]] }
+    ]
+  },
+  "broken-beat-v3": {
+    intent: "Pass the falling bell figure to the left hand before the bass drops out. Let the late keys carry the groove back.",
+    sustain: { name: "Muted brass", recipe: "warm-pad", gain: 0.34 },
+    statements: [
+      { id: "horns", part: "sustain", name: "Fall behind the keys", bars: 4, at: [12],
+        events: [[.62,2.76,58,.65],[1.68,1.65,63,.54],[4.16,2.43,55,.63],[5.72,1.34,58,.54],
+          [8.18,3.57,60,.73],[9.56,2.03,65,.59],[12.19,2.16,62,.70],[14.49,1.17,58,.61]] },
+      { id: "low-call", part: "answer", name: "Pick up the falling third", bars: 2, at: [0,4,18],
+        events: [[3.59,.43,63,.56],[4.12,.35,60,.54],[7.43,.47,55,.48]] },
+      { id: "takeover", part: "answer", name: "Sing through the break", bars: 4, at: [8],
+        events: [[.09,.98,63,.62],[1.18,.31,67,.57],[1.62,.56,70,.70],[2.62,1.96,72,.71],[4.68,.54,70,.66],[5.58,.37,67,.54],[6.14,1.15,65,.72],[7.67,.23,62,.54],[8.05,1.27,60,.68],[11.25,1.14,65,.59],[14.67,.42,65,.58],[15.24,.61,62,.72]] }
+    ]
+  },
+  "chamber-waltz-v3": {
+    intent: "Let the viola carry the waltz underneath the suspended glass note, then hand it back on the upbeat.",
+    sustain: { name: "High strings", recipe: "string-swell", gain: 0.32 },
+    statements: [
+      { id: "upper-arch", part: "sustain", name: "Contrary bow above the viola", bars: 4, at: [12],
+        events: [[.41,2.42,72,.58],[2.97,2.95,69,.65],[5.89,3.07,64,.72],[8.87,1.89,69,.63],[10.77,1.16,72,.52]] },
+      { id: "first-bow", part: "answer", name: "First bow", bars: 2, at: [0],
+        events: [[.04,1.42,57,.65],[1.68,.85,64,.57],[2.62,1.65,69,.66],[4.52,1.28,60,.60]] },
+      { id: "inner-turn", part: "answer", name: "Turn beneath the glass", parent: "hinge", bars: 2, at: [10],
+        events: [[0,1.23,57,.72],[1.32,.83,60,.62],[2.29,1.66,62,.69],[4.05,.83,59,.59],[5.02,.93,56,.67]] }
+    ]
+  },
+  "synthwave-v3": {
+    intent: "Leave the bass out. Hand its eighth notes to a quieter pluck under the falling lead, then climb into the pickup.",
+    sustain: { name: "Brake lights", recipe: "soft-lead", gain: 0.33 },
+    statements: [
+      { id: "overdrive", part: "sustain", name: "Climb against the pulse", bars: 4, at: [14],
+        events: [[.49,1.24,57,.69],[2.49,1.22,61,.72],[4.49,2.93,64,.78],[7.52,.41,59,.55],
+          [8.48,1.29,61,.74],[10.5,1.29,64,.71],[12.48,1.19,66,.78],[13.98,1.45,57,.68]] },
+      { id: "odometer", part: "answer", name: "Motor in the distance", parent: "dash", bars: 2, at: [8],
+        events: [[0,.42,59,.63],[.5,.26,66,.52],[1,.34,69,.61],[1.5,.28,66,.46],[2,.64,73,.73],[3,.40,69,.56],[3.5,.22,66,.51],[4,.42,57,.61],[4.5,.26,66,.54],[5,.34,69,.67],[5.5,.26,73,.53],[6,.54,76,.69],[7,.41,73,.57],[7.5,.28,69,.64]] },
+      { id: "dashboard", part: "answer", name: "Unfinished arpeggio", parent: "dash", bars: 1, at: [0,10],
+        events: [[.05,.33,57,.55],[.5,.26,61,.47],[1.5,.30,64,.61],[2.50,.21,69,.58],[3,.3,64,.61],[3.50,.29,61,.53]] }
+    ]
+  },
+  "bossa-nova-v3": {
+    intent: "Let the thumb take over from the bass. Keep the guitar moving quietly underneath the reed.",
+    sustain: { name: "Soft electric piano", recipe: "lofi-keys", gain: 0.35 },
+    statements: [
+      { id: "patio-keys", part: "sustain", name: "Late thirds behind the guitar", bars: 4, at: [10],
+        events: [[.55,1.07,52,.66],[.59,1.21,59,.60],[2.78,1.06,55,.53],[3.79,1.72,57,.68],[3.82,1.68,61,.57],
+          [6.53,.91,55,.62],[7.83,1.70,57,.72],[7.86,1.65,66,.58],[10.76,.93,54,.61],[12,2.05,59,.60],[12.03,2.16,54,.67]] },
+      { id: "anticipate", part: "answer", name: "Thumb before the downbeat", parent: "thumb", bars: 2, at: [0,4],
+        events: [[.02,.56,50,.65],[2.96,.33,57,.49],[3.52,.36,54,.60],[4.02,.76,59,.64],[7.18,.35,54,.59],[7.61,.28,51,.52]] },
+      { id: "nylon", part: "answer", name: "Across the courtyard", parent: "thumb", bars: 2, at: [6],
+        events: [[0,.74,52,.79],[.79,.32,59,.62],[1.51,.32,62,.68],[2.03,.72,55,.73],[3.53,.34,59,.61],[4.02,.77,57,.77],[5.51,.32,61,.69],[6.01,.78,52,.71],[7.27,.29,55,.67],[7.63,.29,57,.63]] }
+    ]
+  },
+  "tidal-ambient-v3": {
+    intent: "Keep one low breath moving as the bass fades out. Let it resolve below the high bell before the next swell.",
+    sustain: { name: "Upper current", recipe: "warm-pad", gain: 0.32 },
+    statements: [
+      { id: "overtone", part: "sustain", name: "Rise in the wake of the bell", bars: 4, at: [10],
+        events: [[.61,6.93,66,.54],[2.36,3.95,62,.50],[4.27,3.61,71,.51],[8,3.66,69,.65],[10.16,1.79,66,.55],[12.15,3.18,71,.48]] },
+      { id: "undertow", part: "answer", name: "Slow breath under the beacon", parent: "sounding-line", bars: 4, at: [6],
+        events: [[0,3.6,59,.36],[3.7,3.9,62,.41],[7.94,2.3,64,.36],[10.42,3.5,57,.32],[14.25,1.62,61,.39]] }
+    ]
+  },
+  "two-step-v2": {
+    intent: "Hold the upper chord tones, then let skipping electric keys spell out the missing beat under the pluck.",
+    sustain: { name: "Platform haze", recipe: "warm-pad", gain: .31 },
+    statements: [
+      { id: "platform-rise", part: "sustain", name: "Lift under the high line", bars: 2, at: [14],
+        events: [[.2,2.98,56,.72],[.58,3.09,60,.57],[3.92,2.41,65,.74],[5.52,1.93,61,.61],[6.62,1.14,58,.62]] },
+      { id: "span", part: "sustain", name: "Hold the common tone", bars: 2, at: [0,4,8,12,16],
+        events: [[0,7.54,65,.56],[.44,3.44,60,.55],[4.1,3.57,68,.51]] },
+      { id: "overhead", part: "sustain", name: "Under the last sub hit", bars: 1, at: [7],
+        events: [[1.56,2.40,68,.59],[2.59,1.30,65,.52]] },
+      { id: "rise", part: "sustain", name: "Rush of air", bars: 2, at: [10],
+        events: [[0,7.55,55,.64],[.25,3.57,63,.54],[4,3.65,65,.68]] },
+      { id: "turnstile", part: "answer", name: "Skipping keys", bars: 4, at: [8],
+        events: [[.04,.49,65,.72],[.58,.24,68,.61],[1.3,.16,72,.59],[1.61,.97,77,.73],[3.3,.21,72,.63],[3.61,.23,68,.54],[4.07,1.21,65,.65],[6.66,.87,68,.60],[8,.88,63,.64],[8.62,.74,67,.62],[10.66,.84,70,.52],[12,.71,60,.68],[12.6,.33,67,.72],[13.33,.29,70,.61],[14.58,.49,65,.74],[15.55,.26,67,.57]] }
+    ]
+  },
+  "dub-v2": {
+    intent: "Drop the low end. Let one reed call leave a trail for the offbeat organ and the tape reply.",
+    sustain: { name: "Mellow organ", recipe: "soft-glass", gain: .34 },
+    statements: [
+      { id: "drawbar", part: "sustain", name: "Swell between the skanks", bars: 2, at: [10],
+        events: [[.04,2.27,55,.71],[.24,1.87,62,.60],[2.82,.96,53,.61],[4.01,2.37,55,.68],[4.32,2.19,62,.60],[6.7,1.09,58,.62]] },
+      { id: "bubble", part: "sustain", name: "Organ underneath", bars: 2, at: [0,2,8,12],
+        events: [[0,1.18,55,.62],[1.72,.46,62,.46],[2.84,1.08,58,.56],[4.04,1.1,60,.56],[6.13,1.34,55,.62]] },
+      { id: "afterbeat", part: "sustain", name: "Behind the one-drop", bars: 1, at: [5],
+        events: [[2.46,1.51,62,.59],[2.97,.92,55,.62]] },
+      { id: "lean", part: "sustain", name: "Suspension into the return", bars: 2, at: [6],
+        events: [[0,3.85,55,.52],[.08,6.78,60,.38],[4,3.83,54,.52],[6.98,.79,57,.40]] },
+      { id: "wall", name: "Call against the wall", parent: "lantern", bars: 1, at: [6],
+        events: [[.04,.76,69,.59],[.99,.27,72,.53],[1.49,.87,74,.65]] }
+    ]
+  },
+  "trap-v2": {
+    intent: "Take out the 808. Keep the low pluck answering the bell, with suspended chords rising into the pickup.",
+    sustain: { name: "Distant choir", recipe: "warm-pad", gain: .31 },
+    statements: [
+      { id: "under-wire", part: "sustain", name: "Choir against the last slide", bars: 2, at: [16],
+        events: [[.04,3.83,55,.73],[.7,2.63,60,.54],[3.94,2.9,58,.68],[4.51,2.17,62,.61],[6.73,1.05,55,.53]] },
+      { id: "shadow", part: "sustain", name: "Hold under the bell", bars: 2, at: [0,2,6,12,14],
+        events: [[3.15,4.29,55,.63],[3.47,2.33,58,.48],[6,1.79,67,.52]] },
+      { id: "chorale", part: "sustain", name: "Hold and release", bars: 4, at: [8],
+        events: [[0,7.63,55,.52],[.07,4.95,51,.40],[5.2,5.42,58,.38],[8,4.03,55,.48],[10.75,4.88,62,.49],[12.05,3.64,54,.47]] },
+      { id: "flicker", part: "answer", name: "Bell figure in the low pluck", parent: "reply", bars: 4, at: [8],
+        events: [[.08,.52,60,.60],[.75,.29,58,.51],[1.50,.26,63,.49],[1.88,.63,67,.61],[3.30,.29,63,.48],[3.7,.25,60,.39],[4.09,.59,58,.57],[4.75,.27,63,.47],[6.80,.49,67,.42],[8,.47,55,.60],[8.75,.32,58,.51],[9.5,.29,62,.52],[11.40,.26,58,.40],[12,.56,57,.58],[12.76,.28,60,.47],[13.5,.26,62,.55],[13.89,.72,66,.61],[15.49,.30,69,.55]] }
+    ]
+  }
+};
+
+// A high reprise can jump forward even when played at the same velocity.
+// Taper the top octave in the written parts only. Leave the player's hooks
+// and the pinned earlier editions unchanged.
+function balanceReprise(phrase: Statement): Statement {
+  if (phrase.part) return phrase;
+  return { ...phrase, events: phrase.events.map(([beat, length, pitch, velocity]): Event => {
+    const trim = Math.min(1, Math.max(0, (pitch - 76) / 9));
+    return [beat, length, pitch, Math.round(velocity * (1 - .18 * trim) * 1000) / 1000];
+  }) };
+}
+
+export const starterReferences = arrangementTemplates.map(template => {
+  const prior = previousStarterReferences.find(item => item.id === template.previousId)!;
+  const { statements, sustain, intent } = transitions[template.id];
+  const sections = prior.sections.map(([name, bars, energy, text]): Reference["sections"][number] =>
+    [name, bars, energy, energy === "break" ? intent : text]);
+  return { ...prior, id: template.id, chords: progressions[template.id], sections,
+    statements: [...prior.statements, ...statements].map(balanceReprise), ...(sustain ? { sustain } : {}) };
+});
+
+// Keep the answer in the same room as the other players. Its echo is already
+// written in the rhythm, so do not double it with another delay or reverb.
+function supportingPart(ref: Reference, id: "answer" | "sustain") {
+  const voice = id === "answer" ? ref.countervoice! : ref.sustain!;
+  const part = { id, role: "texture", name: voice.name, recipe: voice.recipe,
+    gain: id === "sustain" ? ref.sustain!.gain : starterMix(ref.id) ? .46 : .38,
+    pan: id === "sustain" ? -.24 : ref.id.startsWith("broken-beat-") ? -.32 : .34 };
+  if (!starterMix(ref.id)) return part;
+  const { device, effects } = readNativeRecipe(voice.recipe);
+  const pad = id === "sustain" && voice.recipe !== "lofi-keys";
+  const parameters = pad
+    ? { ...device.parameters, "operatorA.waveformIndex": 4, "operatorB.waveformIndex": 5,
+        "operatorB.gain": .22, "operatorB.modulationFactorA": .09,
+        "envelopeMain.attackTimeNormalized": voice.recipe === "soft-lead" ? .12 : .38,
+        unisonoCount: 3, unisonoDetuneSemitones: .09, unisonoStereoSpreadFactor: .82 }
+    : { ...device.parameters, "operatorB.detuneFactor": 2 };
+  return { id: part.id, role: part.role, name: voice.name, gain: part.gain, pan: part.pan,
+    device: { type: device.type, parameters },
+    effects: effects.filter(isCharacterEffect)
+      .map((fx, i) => ({ ...fx, id: `fx-${i+1}` })) };
+}
 
 export function referenceScene(ref: Reference, includeMelody = true) {
   let cursor = 0;
@@ -285,7 +475,8 @@ export function referenceScene(ref: Reference, includeMelody = true) {
   return {
     stepKey: "initial-arrangement", title: ref.title, structure: { bars: cursor, sections, tempoBpm: ref.bpm },
     starter: { id: ref.id, chords: ref.chords, arc: ref.sections.map(s => s[2]), landing: ref.landing, lead: true },
-    parts: includeMelody && ref.countervoice ? [{ id: "answer", role: "texture", ...ref.countervoice, gain: .38, pan: ref.id.startsWith("broken-beat-") ? -.32 : .34 }] : [],
+    parts: includeMelody ? [...(ref.countervoice ? [supportingPart(ref, "answer")] : []),
+      ...(ref.sustain ? [supportingPart(ref, "sustain")] : [])] : [],
     patterns: statements.map(s => ({
       id: s.id, name: s.name, partId: s.part ?? "lead", lengthTicks: s.bars * ref.beats * 960,
       ...(s.parent ? { derivedFromMotifId: s.parent, familyId: s.parent } : {}),
@@ -301,7 +492,7 @@ export function buildReference(ref: Reference, includeMelody = true) {
 }
 
 export function getTemplateReference(id: Starter["id"]) {
-  const reference = starterReferences.find(item => item.id === id) ?? originalStarterReferences.find(item => item.id === id);
+  const reference = starterReferences.find(item => item.id === id) ?? previousStarterReferences.find(item => item.id === id) ?? originalStarterReferences.find(item => item.id === id);
   if (!reference) throw new Error("Unknown arrangement template");
   return reference;
 }

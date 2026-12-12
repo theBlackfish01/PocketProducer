@@ -10,12 +10,12 @@ import { buildReference, starterReferences } from "@pocket/core/test-support";
 import { starterFamilyId, type StarterFamilyId } from "@pocket/core/templates";
 
 const rate = 32_000, tau = Math.PI * 2;
-type Voice = "round" | "octave" | "bow" | "pad" | "tine" | "bell" | "pluck" | "reed" | "lead" | "stab";
+type Voice = "round" | "octave" | "bow" | "pad" | "tine" | "bell" | "pluck" | "reed" | "lead" | "ribbon" | "stab";
 const voices: Record<StarterFamilyId, [Voice | "808", Voice, Voice, Voice]> = {
   "trap-v1": ["808", "stab", "bell", "pluck"],
   "two-step-v1": ["round", "stab", "pluck", "tine"],
   "dub-v1": ["round", "stab", "reed", "pluck"],
-  "french-house-v1": ["octave", "stab", "lead", "pluck"],
+  "french-house-v1": ["octave", "stab", "ribbon", "pluck"],
   "broken-beat-v1": ["round", "tine", "bell", "lead"],
   "chamber-waltz-v1": ["bow", "pad", "bell", "bow"],
   "synthwave-v1": ["octave", "pad", "lead", "pluck"],
@@ -25,62 +25,110 @@ const voices: Record<StarterFamilyId, [Voice | "808", Voice, Voice, Voice]> = {
 // Attack, decay, sustain and release, in seconds and linear amplitude.
 const envelope: Record<Voice, [number, number, number, number]> = {
   round: [.007, .19, .44, .08], octave: [.007, .14, .47, .06], bow: [.17, .34, .76, .27],
-  pad: [.22, .40, .74, .54], tine: [.005, .48, .22, .25], bell: [.006,.62,.12,.48], pluck: [.005, .24, .18, .13],
-  reed: [.04, .23, .71, .14], lead: [.019, .17, .62, .17], stab: [.006, .115, .19, .12]
+  pad: [.22, .40, .74, .54], tine: [.005, .48, .22, .29], bell: [.006,.62,.12,.59], pluck: [.005, .24, .18, .19],
+  reed: [.04, .23, .71, .18], lead: [.019, .17, .62, .18], ribbon: [.006, .095, .39, .11], stab: [.006, .115, .19, .15]
 };
-function color(voice: Voice, phase: number, time: number) {
-  const fundamental = Math.sin(phase);
-  switch (voice) {
-    case "round": return fundamental + .30 * Math.sin(2 * phase) * Math.exp(-time * 6);
-    case "octave": return .82 * fundamental + .34 * Math.sin(2 * phase) + .17 * Math.sin(3 * phase) * Math.exp(-time * 5);
-    case "bow": {
-      const bowed = phase + .13 * Math.min(1, time * 3) * Math.sin(tau * 5.1 * time);
-      return .74 * Math.sin(bowed) + .34 * Math.sin(2 * bowed) + .21 * Math.sin(3 * bowed) + .12 * Math.sin(5 * bowed + .22);
+// An offline instrument bank, not a model of Studio's audio engine. Approximate
+// the written operator shapes and octaves. Roll the upper partials off both as
+// each note decays and as its pitch approaches the sample rate's upper limit.
+const tableSize = 2048;
+const tables = new Map<string, Float32Array>();
+function oscillator(shape: number, hz: number) {
+  const count = Math.max(1, Math.min(shape === 1 ? 1 : 18, Math.floor(.45 * rate / hz)));
+  const key = `${shape}/${count}`;
+  let table = tables.get(key);
+  if (!table) {
+    table = new Float32Array(tableSize + 1);
+    for (let k = 1; k <= count; k++) {
+      const level = shape === 5 ? .8 / k : shape === 4 ? Math.sin(k * Math.PI / 2) / (k*k) : 1;
+      for (let i = 0; i < tableSize; i++) table[i]! += level * Math.sin(k * tau * i / tableSize);
     }
-    case "pad": return .46 * fundamental + .32 * Math.sin(phase * 1.003) + .18 * Math.sin(phase * .997 + .8) + .12 * Math.sin(2 * phase);
-    case "tine": return Math.sin(phase + 1.12 * Math.exp(-time * 6) * Math.sin(2 * phase)) + .15 * Math.sin(phase * 4.01) * Math.exp(-time * 3);
-    case "bell": return .78 * fundamental + .31 * Math.exp(-time * 2.3) * Math.sin(phase * 2.71) + .19 * Math.exp(-time * 5.6) * Math.sin(phase * 4.08);
-    case "pluck": return .84 * fundamental + .25 * Math.sin(2 * phase) + Math.exp(-time * 8) * (.33 * Math.sin(3 * phase) + .14 * Math.sin(5 * phase) + .07 * Math.sin(7 * phase));
-    case "reed": return Math.sin(phase + .085 * Math.sin(tau * 4.9 * time)) + .22 * Math.sin(2 * phase) + .10 * Math.sin(3 * phase);
-    case "lead": return .76 * fundamental + .29 * Math.sin(phase * 1.002) + .26 * Math.sin(2 * phase) + .14 * Math.sin(3 * phase);
-    case "stab": return .62 * fundamental + .31 * Math.sin(2 * phase) + .21 * Math.sin(3 * phase) + .095 * Math.sin(5 * phase);
+    tables.set(key, table);
   }
+  const wave = table;
+  return (cycles: number) => {
+    const position = (cycles - Math.floor(cycles)) * tableSize;
+    const i = Math.floor(position);
+    return wave[i]! + (position - i) * (wave[i+1]! - wave[i]!);
+  };
 }
-function pitched(track: Float32Array, start: number, held: number, pitch: number, level: number, voice: Voice) {
+
+function pitched(track: Float32Array, side: Float32Array | undefined, start: number, held: number, pitch: number,
+    level: number, voice: Voice, patch: Record<string, number>) {
   const [attack, decay, sustain, release] = envelope[voice];
-  const frequency = 440 * 2 ** ((pitch - 69) / 12);
+
+  const hz = 440 * 2 ** ((pitch - 69) / 12);
   const body = (t: number) => Math.min(t / attack, 1) * (sustain + (1 - sustain) * Math.exp(-Math.max(0, t - attack) / decay));
   const endLevel = body(held);
   const length = Math.min(track.length - start, Math.ceil((held + release * 5) * rate));
+  const a = oscillator(patch["operatorA.waveformIndex"] ?? (voice === "bow" || voice === "round" ? 4 : 1), hz);
+  const ratio = patch["operatorB.detuneFactor"] ?? (voice === "pluck" ? 2 : 1);
+  const b = oscillator(patch["operatorB.waveformIndex"] ?? 5, hz * ratio);
+  const lower = oscillator(4, hz/2);
+  const mixB = (patch["operatorB.gain"] ?? .18) / (patch["operatorA.gain"] ?? .60);
+  const mixC = (patch["operatorC.gain"] ?? 0) / (patch["operatorA.gain"] ?? .60);
+  const width = patch.unisonoStereoSpreadFactor ?? 0;
+  const drift = 2 ** ((patch.unisonoDetuneSemitones ?? 0) / 24) - 1;
+  const brass = voice === "lead" || voice === "ribbon" || voice === "reed", string = voice === "bow" || voice === "pad";
+  const vibrato = brass ? .052 : string ? .021 : 0;
+  const rateHz = 4.7 + (pitch % 5) * .16;
+  const attackTone = voice === "bell" ? 4.08 : voice === "tine" ? 4.01 : voice === "reed" ? 3 : 5;
+  const strike = oscillator(1, hz * attackTone);
+  const colorDecay = voice === "bell" ? 3.6 : voice === "tine" ? 5.5 : 12;
+  let low = 0;
   for (let i = 0; i < length; i++) {
-    const t = i / rate;
-    const amplitude = t <= held ? body(t) : endLevel * Math.exp(-(t - held) / release);
-    track[start + i]! += level * amplitude * color(voice, t * tau * frequency, t);
+    const t = i / rate, bright = Math.exp(-colorDecay * t);
+    const amplitude = level * (t <= held ? body(t) : endLevel * Math.exp(-(t - held) / release));
+    const phase = hz*t + vibrato * Math.min(1, 3*t) * Math.sin(tau*rateHz*t);
+    const center = a(phase);
+    const transient = voice === "bell" ? .28 + .72 * bright : 1;
+    let tone = center + mixB * transient * b(phase * ratio + (voice === "tine" ? .22 : .045) * center * bright)
+      + mixC * lower(phase * .5);
+    if (!string && hz * attackTone < rate * .45) tone += (voice === "pluck" ? .38 : .28) * bright * strike(phase * attackTone);
+    if (side) {
+      const offset = phase * drift + .093;
+      const l = a(phase - offset), r = a(phase + offset);
+      tone = .79 * tone + .21 * (l + r);
+      side[start+i]! += amplitude * width * .37 * (l - r);
+    }
+    low += (.49 + .43 * bright) * (tone - low);
+    track[start+i]! += amplitude * low;
   }
 }
 
 function drum(track: Float32Array, start: number, pitch: number, style: StarterFamilyId, controls: Record<string, number>) {
   const rim = style === "bossa-nova-v1";
-  const level = .83 * (pitch === 36 ? controls["bassdrum.gain"] ?? 1 : pitch === 38 ? controls["snaredrum.gain"] ?? 1 : 1);
+  const level = 1.04 * (pitch === 36 ? controls["bassdrum.gain"] ?? 1 : pitch === 38 ? controls["snaredrum.gain"] ?? 1 : 1);
   const kickHz = 39 + 23 * (controls["bassdrum.tone"] ?? .45);
-  const kickDecay = 30 - 24 * (controls["bassdrum.decay"] ?? .4);
+  const kickDecay = 22 - 20 * (controls["bassdrum.decay"] ?? .4);
   const snareTone = controls["snaredrum.tone"] ?? .5, snappy = controls["snaredrum.snappy"] ?? .55;
-  const hatDecay = pitch === 46 ? 29 - 24 * (controls["openHihat.decay"] ?? .25) : 80;
+  const hatDecay = pitch === 46 ? 29 - 24 * (controls["openHihat.decay"] ?? .25) : 56;
   const length = Math.min(track.length - start, Math.ceil((pitch === 46 ? .38 : .32) * rate));
-  let state = (start + 32003 * pitch) | 1, previous = 0, band = 0;
+  let state = (start + 32003 * pitch) | 1, previous = 0, band = 0, body = 0;
+  const dance = style === "french-house-v1" || style === "synthwave-v1";
+  const clap = style === "trap-v1" || dance;
   for (let i = 0; i < length; i++) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     const t = i / rate, noise = state / 2147483648 - 1, high = (noise - previous) * .5;
     previous = noise;
     band += .25 * (noise - band);
     let sample: number;
-    if (pitch === 36) sample = .98 * Math.sin(tau * (kickHz * t + 2.4 * (1 - Math.exp(-t * 38)))) * Math.exp(-t * kickDecay) + high * .13 * Math.exp(-t * 160);
+    if (pitch === 36) {
+      const sweep = tau * (kickHz * t + 2.45 * (1 - Math.exp(-t * 46)) + .65 * (1 - Math.exp(-t * 265)));
+      sample = Math.tanh(1.7 * Math.sin(sweep)) * Math.exp(-t * kickDecay)
+        + (.22 * Math.sin(2*sweep) + .29 * high) * Math.exp(-t * 99);
+    }
     else if (pitch === 38) sample = rim
       ? .49 * (Math.sin(tau * (570 + 210 * snareTone) * t) + .42 * Math.sin(tau * 1217 * t)) * Math.exp(-t * 83) + high * snappy * Math.exp(-t * 67)
-      : .36 * Math.sin(tau * (145 + 78 * snareTone) * t) * Math.exp(-t * 37)
-        + (noise - band) * (.22 + .5 * snappy + (style === "french-house-v1" && t < .028 ? .60 * Math.sin(tau * 64 * t) ** 2 : 0))
-          * Math.exp(-t * (34 - 24 * snappy));
-    else sample = (high + .14 * Math.sin(tau * 5131 * t) * Math.sin(tau * 3179 * t)) * (pitch === 46 ? .20 : .14) * Math.exp(-t * hatDecay);
+      : .54 * Math.sin(tau * ((145 + 78 * snareTone) * t + .51 * (1 - Math.exp(-72 * t)))) * Math.exp(-t * 27)
+        + .21 * Math.sin(tau * (313 + 40 * snareTone) * t) * Math.exp(-t * 39)
+        + (noise - band) * (.15 + .39 * snappy + (clap && t < .032 ? .47 * Math.sin(tau * 49 * t) ** 2 : 0))
+          * Math.exp(-t * (35 - 25 * snappy));
+    else {
+      body += .64 * (noise - body);
+      const metal = Math.sin(tau*6131*t) * Math.sin(tau*2419*t) + .63 * Math.sin(tau*9337*t);
+      sample = (.73*high + .48*(body-band) + .21*metal) * (pitch === 46 ? .34 : .28) * Math.exp(-t * hatDecay);
+    }
     track[start + i]! += level * sample;
   }
 }
@@ -98,41 +146,87 @@ function automation(part: NativeDocument["parts"][number], target: string, fallb
   };
 }
 
+// An approximation of the authored chorus insert. The two taps drift apart
+// slowly while the dry signal keeps the attack in place.
+function chorusTap(track: Float32Array, index: number) {
+  if (index < 0) return 0;
+  const i = Math.floor(index);
+  return track[i]! + (index - i) * (track[i + 1]! - track[i]!);
+}
+
 function mix(score: NativeDocument, id: StarterFamilyId) {
   const secondsPerTick = 60 / (score.tempoBpm * score.ppq);
   const frames = Math.ceil((score.bars * barTicks(score) * secondsPerTick + (score.reverbBus?.id === "shared-hall" ? 3.1 : 1.7)) * rate);
   const stereo = new Float32Array(frames * 2);
   const send = new Float32Array(frames);
+  const echo = score.delayBus ? new Float32Array(frames) : null;
   for (const part of score.parts) {
     const track = new Float32Array(frames);
     const [bass, keys, lead, answer] = voices[id];
-    const voice = part.id === "bass" ? bass : part.id === "keys" ? keys : part.id === "lead" ? lead : answer;
+    const patch = part.device.parameters;
+    const side = (patch.unisonoCount ?? 1) > 1 ? new Float32Array(frames) : undefined;
+    const voice = part.id === "bass" ? bass : part.id === "keys" ? keys : part.id === "lead" ? lead
+      : part.id === "sustain" ? (id === "bossa-nova-v1" ? "tine" : id === "synthwave-v1" ? "lead" : "pad") : answer;
     const notes = materializedNotes(score, part.id);
-    if (voice === "808") subBass(track, notes, secondsPerTick, part.device.parameters.glideMs!, rate);
+    if (voice === "808") subBass(track, notes, secondsPerTick, patch.glideMs!, rate,
+      (patch["operatorB.gain"] ?? 0) / patch["operatorA.gain"]!);
     else for (const note of notes) {
       const start = Math.round(note.startTick * secondsPerTick * rate);
       if (part.role === "percussion") drum(track, start, note.pitch, id, part.device.parameters);
-      else pitched(track, start, note.durationTicks * secondsPerTick, note.pitch,
-        note.velocity ** 1.4 * (part.id === "keys" ? .32 : .78), voice);
+      else pitched(track, side, start, note.durationTicks * secondsPerTick, note.pitch,
+        note.velocity ** 1.4 * (part.id === "keys" ? .49 : part.id === "lead" ? .64 : .76), voice, patch);
     }
     const pan = (part.pan + 1) * Math.PI / 4;
     const left = Math.cos(pan), right = Math.sin(pan);
-    const wet = part.sends?.find(s => s.busId === score.reverbBus?.id)?.gain ?? 0;
+    const sendLevel = (busId: string | undefined) => automation(part, `send.${busId}.gain`,
+      part.sends?.find(s => s.busId === busId)?.gain ?? 0);
+    const roomLevel = sendLevel(score.reverbBus?.id), echoLevel = sendLevel(score.delayBus?.id);
     const volume = automation(part, "device.gain", part.device.parameters.gain ?? 1);
     const filter = automation(part, "device.filter.cutoffFrequencyHz", -1);
-    let low = 0, coefficient = 1, gain = part.gain;
+    const chorus = part.effects.find(fx => fx.type === "stompboxChorus")?.parameters;
+    const delay = (chorus?.delayTimeMs ?? 25) * rate / 1000;
+    const depth = delay * .22 * (chorus?.lfoModulationDepth ?? .3), speed = tau * (chorus?.lfoFrequencyHz ?? .5) / rate;
+    let low = 0, sideLow = 0, coefficient = 1, gain = part.gain, wet = 0, repeat = 0;
     for (let i = 0; i < frames; i++) {
       if (i % 32 === 0) {
         const tick = i / (rate * secondsPerTick), position = filter(tick);
         const hz = position < 0 ? part.device.parameters["filter.cutoffFrequencyHz"] : 35 * (16_000 / 35) ** position;
         coefficient = hz === undefined ? 1 : 1 - Math.exp(-tau * hz / rate);
         gain = part.gain * volume(tick);
+        wet = roomLevel(tick);
+        repeat = echoLevel(tick);
       }
       low += coefficient * (track[i]! - low);
       const dry = gain * low;
-      stereo[2 * i]! += left * dry;
-      stereo[2 * i + 1]! += right * dry;
+      if (side) {
+        sideLow += coefficient * (side[i]! - sideLow);
+        stereo[2 * i]! += left * gain * sideLow;
+        stereo[2 * i + 1]! -= right * gain * sideLow;
+      }
+      if (chorus) {
+        track[i] = dry;
+        const drift = depth * Math.sin(i * speed);
+        stereo[2 * i]! += left * (.92 * dry + .23 * chorusTap(track, i - delay + drift));
+        stereo[2 * i + 1]! += right * (.92 * dry + .23 * chorusTap(track, i - delay - drift));
+      } else {
+        stereo[2 * i]! += left * dry;
+        stereo[2 * i + 1]! += right * dry;
+      }
       send[i]! += wet * dry;
+      if (echo) echo[i]! += repeat * dry;
+    }
+  }
+  // The send controls which notes enter the return. Muting it must leave
+  // earlier repeats ringing. This approximates Studio's tempo-synced delay.
+  if (echo && score.delayBus) {
+    const { stepCount, stepLengthIndex, feedbackFactor } = score.delayBus;
+    const stepBeats = { 1: 1/4, 2: 1/3, 3: 1/2 }[stepLengthIndex];
+    const lag = Math.round(stepCount * stepBeats * rate * 60 / score.tempoBpm);
+    for (let i = lag; i < frames; i++) {
+      const tap = echo[i - lag]!;
+      echo[i]! += feedbackFactor * tap;
+      stereo[2 * i]! += Math.SQRT1_2 * tap;
+      stereo[2 * i + 1]! += Math.SQRT1_2 * tap;
     }
   }
   const room = score.reverbBus;

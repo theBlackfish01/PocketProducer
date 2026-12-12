@@ -1,6 +1,6 @@
-Sound essentials (full skill: /skills/native-sound-design/SKILL.md; read it only for a specific detail).
-- Devices: Heisenberg, Pulverisateur, Gakki and Beatbox8. Effects: delay, pitch delay, chorus, tube, reverb, compressor, EQ and auto-filter. Use `inspect_editable_sound` for a part's patch values, ranges and automation targets. Never invent field names.
-- Beatbox8 is a boolean step grid: pitches 36, 38, 42 and 46 only, start ticks in multiples of 240, duration 240, velocity 1. Use Gakki or a synth for expressive velocity. A bare Gakki device is not a kit; it needs a resolved preset.
-- Audiotool presets and samples can be applied only after a search or inspect in this request has returned them. Local recipes are explicit parameter settings, not presets.
-- Shared drum processing: route the parts to one group, then `setGroupParallel`. A wetMix is a structural blend, not a measured loudness.
-- Recipes include effect chains: name one as a scene part's `recipe` or use `applyRecipe`, then adjust it.
+Sound essentials (details in /skills/native-sound-design/SKILL.md).
+- Heisenberg, Pulverisateur, Gakki, Beatbox8. Effects include delay, pitch delay, chorus, tube, reverb, compressor, EQ and auto-filter. Use `inspect_editable_sound` for exact fields, ranges and automation.
+- Beatbox8 steps allow pitches 36/38/42/46 only, starts on the 240-tick grid, duration 240, velocity 1. Use a preset-backed Gakki kit or synth for dynamics.
+- Scenes pin known GM instruments and kits directly. For other sounds select the library menu. Inspect custom presets and samples before use.
+- Use `recipe` in a scene or `applyRecipe` in edits. Group drums before `setGroupParallel`. wetMix specifies blend only.
+- Check existing inserts and sends. Pair short attacks with a softer held voice. Keep bass centered. For a thin high hook try a quiet lower octave on a spare Heisenberg operator (detuneFactor 0.5). Share a room and echo into gaps. Avoid duplicate effects and polish-only edits.

@@ -7,6 +7,7 @@ import { gmDrumKits, matchingLocalRecipe, nativePresetRecipes, readNativeRecipe 
 import { compileDrumGroove, drumGrooveBody } from "./groove-tools.js";
 import { grooveCatalog } from "./grooves.js";
 import { arrangeStarter, starterSchema } from "./starters.js";
+import { phraseReturns, starterMix } from "./starter-mix.js";
 
 const stepKey = z.string().regex(/^[a-z0-9-]{1,96}$/);
 const id = nativeDocumentSchema.shape.parts.element.shape.id;
@@ -35,7 +36,7 @@ const recipeIds = nativePresetRecipes.map((recipe) => recipe.id) as [string, ...
 const chordProgressionBody = z.object({
   sectionIds: z.array(id).min(1).max(8).describe("Repeats through each section"),
   key: nativeKeySchema.optional().describe("Tonic and mode for extensions and walking approaches"),
-  chords: z.array(z.object({ symbol: z.string().min(1).max(16).describe("Chord symbol with optional extension or slash bass"), bars: z.number().min(0.25).max(16) }).strict()).min(1).max(16).describe("Cycle repeats through each section. Rhythmic comp/bass: up to 8 bars and 96 notes each. For longer cycles use sustained comp or explicit notes/motifs."),
+  chords: z.array(z.object({ symbol: z.string().min(1).max(16).describe("Chord symbol with optional extension or slash bass"), bars: z.number().min(0.25).max(16) }).strict()).min(1).max(16).describe("Rhythmic cycles allow 8 bars, 192 comp and 96 bass notes. For longer cycles use sustain or motifs."),
   // Voiced automatically with smooth voice leading.
   comp: z.object({ partId: id, pattern: z.enum(compPatterns).default("sustain"), register: z.enum(["low", "mid", "high"]).default("mid"), voices: z.number().int().min(3).max(5).default(4),
     style: z.enum(["close", "open", "shell"]).default("close"), extensions: z.enum(["as-written", "sevenths", "ninths"]).default("as-written"), velocity: z.number().min(0.05).max(1).default(0.55) }).strict().optional(),
@@ -135,9 +136,15 @@ export function compileChordProgression(raw: ChordProgression, document: NativeD
       }
       if (cycleBars > 8) throw invalid(`A rhythmic ${comp.pattern} pattern repeats a cycle of at most 8 bars; this progression is ${cycleBars}`, "Split it into two progressions over different sections, or use the sustain pattern");
       const hits = feelHits(compHits(spansFor(voicings), comp.pattern, grid, comp.velocity), feel, grid, cycleTicks, `${comp.partId}:${section.id}`);
-      if (hits.length > 96) throw invalid(`The ${comp.pattern} pattern needs ${hits.length} notes per cycle (limit 96)`, "Use fewer voices, a sparser pattern or fewer bars per progression");
+      if (!closing && !hits.length) throw invalid(`The ${comp.pattern} pattern has no attacks in this cycle`, "Use longer chords or a pattern that starts on the chord change");
+      // Eight bars of four-note offbeats need 128 hits. Split the already voiced
+      // cycle into at most two additive operations with the same time origin.
+      // Keep the 96-hit operation limit and the normal atomic batch validation.
+      if (hits.length > 192) throw invalid(`The ${comp.pattern} pattern needs ${hits.length} notes per cycle (limit 192)`, "Use fewer voices, a sparser pattern or fewer bars per progression");
       if (closing) close(comp.partId, "comp", hits, finalVoicing, comp.velocity);
-      else ops.push({ kind: "sequenceSectionPattern", partId: comp.partId, sectionId: section.id, cycleBars, hits });
+      else for (let i = 0; i < hits.length; i += 96) {
+        ops.push({ kind: "sequenceSectionPattern", partId: comp.partId, sectionId: section.id, cycleBars, hits: hits.slice(i, i + 96) });
+      }
     }
   }
   if (progression.bass) {
@@ -227,7 +234,7 @@ export const nativeSceneSchema = z.object({
   placements: z.array(z.object({ partId: id, placement: nativeDocumentSchema.shape.parts.element.shape.placements.unwrap().element })).max(48).default([]),
   harmony: z.array(chordProgressionBody.extend({
     feel: z.union([nativeFeelSchema, z.literal("groove")]).optional().describe("groove follows same-scene drums; for earlier drums specify swing/grid or omit for straight")
-  })).max(6).default([]).describe("Voice chords on silent parts. Solo keys: write chords first, then place the melody on the same part in a second scene with no parts declaration."),
+  })).max(6).default([]).describe("Voice silent parts. For solo keys add melody to the same part next scene without redeclaring it."),
   grooves: z.array(drumGrooveBody).max(4).default([]).describe("Kit grooves with section fills."),
   space: z.enum(["room", "hall"]).optional().describe("Shared reverb by role."),
   inspect: inspectionScope.optional()
@@ -338,9 +345,14 @@ export function sceneOperations(raw: unknown, document?: NativeDocument): Native
   for (const groove of args.grooves) add(compileDrumGroove(groove, projected));
   if (args.space) {
     const bus = projected.reverbBus ?? spaces[args.space];
+    const mix = args.starter?.lead && starterMix(args.starter.id);
     // A protected part keeps its mix: it gets no send, and the rest of the scene still applies.
     add(z.array(nativeOperationSchema).parse([...(projected.reverbBus ? [] : [{ kind: "setReverbBus", bus }]),
-      ...projected.parts.filter((part) => (sendByRole[part.role] ?? 0) > 0 && !projected.protectedPartIds.includes(part.id) && !(part.sends ?? []).some((send) => send.busId === bus.id)).map((part) => ({ kind: "setSend", partId: part.id, busId: bus.id, gain: sendByRole[part.role] }))]));
+      ...projected.parts.filter((part) => (sendByRole[part.role] ?? 0) > 0 && !projected.protectedPartIds.includes(part.id) && !(part.sends ?? []).some((send) => send.busId === bus.id)).map((part) => ({ kind: "setSend", partId: part.id, busId: bus.id, gain: mix && part.id === "lead" ? mix.room : sendByRole[part.role] }))]));
+    if (mix) {
+      const returns = phraseReturns(projected, mix);
+      if (base.length + extra.length + returns.length <= 128) add(returns);
+    }
   }
   if (!base.length && !extra.length) throw invalid("This scene changes nothing: the shared space and its sends are already in place", "Continue with the next musical change");
   if (base.length + extra.length > 128) throw invalid(`This scene expands to ${base.length + extra.length} operations (limit 128)`, "Move some harmony, grooves or parts into a second scene with another step key");

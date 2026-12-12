@@ -1,6 +1,7 @@
 import type { NativeDocument, NativePart } from "./model.js";
 import type { Starter } from "./starters.js";
 import type { StarterFamilyId } from "./template-catalog.js";
+import { starterMix } from "./starter-mix.js";
 
 // Quarter = 960 ticks. Pitched players can push or lag the grid. The four kit
 // lanes are kick, snare, closed hat and open hat on exact sixteenth cells.
@@ -90,20 +91,66 @@ const levels: Record<Energy, number> = { open: .72, pocket: .91, break: .63, lif
 const filters: Record<Energy, [number, number]> = { open: [.30,.58], pocket: [.60,.73], break: [.29,.48], lift: [.83,.94], close: [.66,.37] };
 const expression: Record<Energy, [number, number]> = { open: [.68,.85], pocket: [.87,.94], break: [.56,.75], lift: [.94,1], close: [.84,.62] };
 
+// When the rhythm section rests, let one familiar subdivision carry the pulse.
+// A short instrument needs fresh attacks. Strings can connect on a single bow.
+const breakKeys: Record<StarterFamilyId, Attack[]> = {
+  "french-house-v1": [[0,360,.65],[484,312,.74],[1450,215,.55],[2160,170,.44],[2638,426,.72],[3355,258,.58]],
+  "broken-beat-v1": [[68,1240,.72],[1690,720,.62],[2680,956,.68]],
+  "chamber-waltz-v1": [[20,2640,.67]],
+  "synthwave-v1": [[15,3630,.73]],
+  "bossa-nova-v1": [[18,458,.70],[722,344,.57],[1692,488,.73],[2654,452,.55],[3340,312,.63]],
+  "tidal-ambient-v1": [[0,3260,.52]],
+  "two-step-v1": [[48,320,.68],[575,230,.52],[1540,385,.71],[2256,225,.54],[2982,260,.64],[3464,170,.48]],
+  "dub-v1": [[512,264,.77],[1482,240,.55],[2424,355,.72],[3380,262,.49]],
+  "trap-v1": [[0,790,.66],[1435,305,.49],[2184,475,.60],[3140,304,.50]]
+};
+
+// New downbeat, then answer the bass in the spaces between its attacks.
+// Only the return gets these voicings. Follow the supplied chords and leave
+// spare requests, the lead, and the player's own bass line alone.
+const liftKeys: Record<StarterFamilyId, Attack[]> = {
+  "french-house-v1": [[12,351,.76],[493,320,.65],[1458,276,.75],[2224,204,.48],[2640,430,.81],[3365,186,.60]],
+  "broken-beat-v1": [[104,1072,.76],[1464,252,.48],[1980,876,.72],[3110,530,.62]],
+  "chamber-waltz-v1": [[32,1234,.75],[1550,971,.64]],
+  "synthwave-v1": [[96,1210,.81],[1490,276,.52],[2020,1520,.76]],
+  "bossa-nova-v1": [[24,580,.72],[798,328,.61],[1668,568,.76],[2630,388,.56],[3340,366,.72]],
+  "tidal-ambient-v1": [[42,3260,.67]],
+  "two-step-v1": [[48,255,.71],[574,270,.77],[1514,222,.63],[2248,270,.78],[2988,178,.51],[3460,258,.69]],
+  "dub-v1": [[479,263,.74],[1458,214,.64],[1716,95,.44],[2440,258,.80],[3358,149,.54]],
+  "trap-v1": [[32,668,.64],[1758,255,.48],[2436,392,.57]]
+};
+
+// Ease the percussion back in with the old subdivision before the first
+// backbeat. Keep the last sixteenth clear for the downbeat in straight time.
+const pickups: Partial<Record<KitFamily, KitBar>> = {
+  "french-house-v1": [[], [10, 12], [2, 6, 9], [14]],
+  "two-step-v1": [[], [9, 15], [2, 6, 11, 13], []],
+  "synthwave-v1": [[], [8, 12, 14], [0, 4, 6, 10], []],
+  "trap-v1": [[], [8], [2, 6, 12, 13, 14], []]
+};
+
 export function arrangePerformance(p: Performance) {
   const { family, input, ticks, bass, keys, lead, drums, voicings, bassLine } = p;
   const tide = family === "tidal-ambient-v1", waltz = family === "chamber-waltz-v1", bossa = family === "bossa-nova-v1";
   const spacious = tide || waltz, reply = replies[family];
+  const mix = starterMix(input.id);
   const kit = tide || waltz ? undefined : kits[family];
   if (kit && drums) Object.assign(drums.device.parameters, kit.parameters);
+  if (drums && mix?.snare !== undefined) drums.device.parameters["snaredrum.gain"] = mix.snare;
   const cutoff: NativePart["automation"][number]["points"] = [], leadGain: typeof cutoff = [], drumGain: typeof cutoff = [];
   for (const [i, section] of p.sections.entries()) {
-    const energy = input.arc[i]!, level = levels[energy], start = section.startBar * ticks, end = section.endBar * ticks;
+    const energy = input.arc[i]!, start = section.startBar * ticks, end = section.endBar * ticks;
+    const bridge = mix && energy === "break";
+    const lifted = mix && energy === "lift" && input.pocket !== "spare";
+    const pullBack = bridge && (family === "trap-v1" || family === "french-house-v1" || family === "dub-v1");
+    const level = bridge ? (pullBack ? .69 : .81) : mix && energy === "pocket" ? .87 : levels[energy];
     const late = end - ticks / 2;
-    for (const [points, values] of [[cutoff, filters[energy]], [leadGain, expression[energy]]] as const) {
+    const tone = bridge ? [pullBack ? .33 : .46, .71] as const : filters[energy];
+    const melody = bridge ? [.81, .91] as const : expression[energy];
+    for (const [points, values] of [[cutoff, tone], [leadGain, melody]] as const) {
       points.push({ tick: start, value: values[0], interpolation: "linear" }, { tick: late, value: values[1], interpolation: "linear" });
     }
-    if (drums) drumGain.push({ tick: start, value: level, interpolation: "step" },
+    if (drums) drumGain.push({ tick: start, value: bridge ? .58 : level, interpolation: "step" },
       { tick: late, value: energy === "break" ? .76 : level * .87, interpolation: "step" });
     for (let bar = section.startBar; bar < section.endBar; bar++) {
       const offset = bar * ticks, local = bar - section.startBar, odd = local % 2 === 1;
@@ -116,11 +163,30 @@ export function arrangePerformance(p: Performance) {
         continue;
       }
       if (kit && p.kit) {
-        if (energy === "break") { if (last && input.arc[i+1] === "lift") placeKit(p, "pickup", kit.pickup, bar); }
+        if (energy === "break") {
+          if (last && input.arc[i+1] === "lift") {
+            const fill = mix && !spacious ? pickups[family] : undefined;
+            placeKit(p, "pickup", fill ?? kit.pickup, bar);
+          }
+        }
         else if (energy === "open" || energy === "close") {
           if ((local > 0 && energy === "open") || (local === 0 && energy === "close")) placeKit(p, "open", p.kit.open, bar);
         } else if (local % 4 === 3 || (last && local > 0)) placeKit(p, "turn", kit.turn, bar);
-        else placeKit(p, energy, p.kit[energy], bar);
+        else if (lifted && family === "trap-v1") {
+          // The regular snare on three anchors the hat double and the late kick.
+          placeKit(p, "lift", [[0,7,11],[8],[0,2,3,4,6,9,10,12,13,15],[14]], bar);
+        } else placeKit(p, energy, p.kit[energy], bar);
+      }
+      if (bridge) {
+        const spread = tide ? 164 : reply.spread;
+        for (const [j, attack] of breakKeys[family].entries()) {
+          if (j && ((input.pocket === "spare" && j % 2) || (last && attack[0] >= ticks - 720))) continue;
+          // Full harmony on the accent, upper voices between. Leave the end
+          // of the last measure open for the drum pickup and returning bass.
+          const pitches = j === 0 ? chord : j % 2 ? chord.slice(2) : chord.slice(1);
+          phrase(keys, offset, pitches, [attack], level * (odd && j === 0 ? .9 : 1), spread);
+        }
+        continue;
       }
       if (energy === "break") {
         // The first empty measure in the ambient break is intentional. The
@@ -132,7 +198,15 @@ export function arrangePerformance(p: Performance) {
         continue;
       }
       if (energy === "open" || energy === "close") {
-        const attacks: Attack[] = spacious ? [[waltz ? 160 : 230, waltz ? 1910 : 2550, .70]]
+        // Let the three bell notes speak before the first answer. The next
+        // measure still introduces the low line and the two hat taps.
+        if (input.id === "trap-v2" && lead && bar === 0 && energy === "open") {
+          phrase(keys, offset, chord, [[3110, 310, .56]], level, reply.spread);
+          continue;
+        }
+        const attacks: Attack[] = mix && !spacious ? breakKeys[family].filter(([tick], j) =>
+          (input.pocket !== "spare" || j % 2 === 0) && (odd ? j !== 1 : tick < ticks - 600))
+          : spacious ? [[waltz ? 160 : 230, waltz ? 1910 : 2550, .70]]
           : bossa ? [[252,320,.65],[1942,410,.56]] : [[480,430,.67],[2440,310,.51]];
         phrase(keys, offset, local === 0 && energy === "open" ? chord.slice(1) : chord, attacks, level, reply.spread);
         if (input.bassLine !== "authored" && (odd || energy === "close")) phrase(bass, offset, root, [[0,spacious ? ticks-550 : 805,.77]], level);
@@ -141,12 +215,14 @@ export function arrangePerformance(p: Performance) {
       const turn = last || local % 4 === 3;
       const release = turn && !spacious ? ticks - 720 : ticks;
       const bassFigure = odd ? reply.bass : p.bassFigure;
-      const keyFigure = odd ? reply.keys : p.keysFigure;
+      const keyFigure = odd ? reply.keys : lifted ? liftKeys[family] : p.keysFigure;
       for (const [j, attack] of bassFigure.entries()) {
         if (input.bassLine === "authored" || attack[0] >= release || (input.pocket === "spare" && j % 2 === 1)) continue;
-        phrase(bass, offset, root, [attack], level);
+        // Lean on the returning downbeat, then make the second bar lighter.
+        phrase(bass, offset, root, [attack], lifted ? (odd ? .92 : j === 0 ? 1.10 : 1) : level);
       }
-      if (input.bassLine !== "authored" && next !== undefined && !spacious && input.pocket !== "spare" && (turn || (odd && input.pocket === "driving"))) {
+      const intoRest = mix && last && input.arc[i+1] === "break";
+      if (!intoRest && input.bassLine !== "authored" && next !== undefined && !spacious && input.pocket !== "spare" && (turn || (odd && input.pocket === "driving"))) {
         // Approach the next harmony by a semitone, leaving room before the downbeat.
         const from = root[0]! < next ? next - 1 : next + 1;
         phrase(bass, offset, [from], [[ticks - 360,210,.56]], level);

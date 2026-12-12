@@ -5,7 +5,7 @@ import { buildReference, originalStarterReferences, starterReferences } from "@p
 
 // Canonical editable scores and reproducible pinned-SDK evidence. No account required.
 const original = process.argv.includes("--original");
-const output = resolve(".local", "benchmarks", original ? "starter-references-v1" : "starter-references-v2");
+const output = resolve(".local", "benchmarks", original ? "starter-references-v1" : "starter-references-v3");
 await mkdir(output, { recursive: true });
 const manifest = [];
 for (const ref of original ? originalStarterReferences : starterReferences) {
