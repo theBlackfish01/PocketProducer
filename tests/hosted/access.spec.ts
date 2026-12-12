@@ -2,6 +2,28 @@ import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import { getPool, issueAccess, closePool } from "@pocket/core";
 
+test("access instructions wait for the session mode, including after a failed connection", async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/v1/auth/session", async route => {
+    await pending;
+    await route.fulfill({ status: 503, body: "" });
+  }, { times: 1 });
+
+  const invitation = page.getByText(/personal access code|access is by invitation/i);
+  try {
+    await page.goto("/");
+    await expect(page.getByRole("status")).toContainText("Opening your listening room");
+    await expect(invitation).toHaveCount(0);
+    await page.screenshot({ path: ".local/evidence/hosted-session-pending.png" });
+  } finally { release(); }
+  await expect(page.getByRole("alert")).toContainText("Unable to connect");
+  await expect(invitation).toHaveCount(0);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByLabel("Access code")).toBeVisible();
+  await expect(page.getByText(/personal access code/i)).toBeVisible();
+});
+
 test("invite entry, real fixture construction, sign-out and separate phone account", async ({ page, browser }) => {
   await mkdir(".local/evidence", { recursive: true });
   await getPool().query("DELETE FROM hosted_login_window");

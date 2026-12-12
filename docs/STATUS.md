@@ -1,8 +1,10 @@
 # Live implementation status
 
-## Listening release checks — 2026-12-13
+## Listening release and session restore — 2026-12-13
 
-The full integration rerun passed all 223 tests on an isolated PostgreSQL database with the existing timeouts, including the worker and retention cases mentioned below. The final local production build also passed all three hosted fixtures and static course verification. This release ships nine new template IDs alongside 15 earlier editions and needs no database migration or configuration changes. A template selected with an empty direction and no sources uses the saved score directly. Verify the welcome note, playback, seeking and an unchanged template on Railway after rollout. Audio previews use reference instruments.
+Railway deployed `4864d8f` from main. The live welcome note, picker, seeking, switching, filters and selection across reload worked in desktop and phone-sized browser checks. All nine new and 15 older MP3s matched the local files and served byte ranges. The internal QA account saved Counterweight from the unchanged template (20 bars, five sections, six parts), inspected the returning hook and reloaded Version 1. No paid request or Studio copy. Previews use reference instruments.
+
+Live refresh briefly showed invitation instructions before the session mode arrived. The follow-up hides sign-in instructions until that request succeeds and keeps the retry action on error. A delayed response reproduced the flash before the fix. All four local hosted fixtures passed afterward, including failure, retry and both sign-in modes. The full integration rerun passed all 223 tests with existing timeouts, including the worker and retention cases mentioned below. No database migration or configuration change. The remaining listening check is Studio balance on an authorized copy.
 
 ## Welcome and template interactions — 2026-12-13
 

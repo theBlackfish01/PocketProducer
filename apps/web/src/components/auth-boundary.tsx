@@ -60,6 +60,28 @@ export function AuthBoundary() {
   }
   if (session?.user && window.location.pathname === "/insights") return <Insights />
   if (session?.user) return <>{error ? <div role="alert" className="auth-notice">{error}</div> : null}<App key={session.user.ownerId} {...(session.mode !== "development" ? { onSignOut: () => void signOut(), listenerName: session.user.displayName, hostedAudiotool: session.mode === "audiotool" } : {})} /></>
-  const publicEntry = session?.mode === "audiotool"
-  return <main className="auth-page"><Brand /><section className="auth-card" aria-labelledby="sign-in-title"><p className="eyebrow">Your listening room</p><h1 id="sign-in-title">Make something yours.</h1><p>{publicEntry ? "Turn an idea into music you can keep shaping in Audiotool." : "Enter your personal access code to start creating."}</p>{error ? <p role="alert">{error}</p> : null}{publicEntry ? <Button disabled={busy} onClick={() => void audiotoolSignIn()}>{busy ? "Opening Audiotool…" : "Sign in with Audiotool"}</Button> : session ? <form onSubmit={(event) => void signIn(event)}><label htmlFor="access-code">Access code</label><input id="access-code" type="password" autoComplete="current-password" autoCapitalize="none" spellCheck={false} value={code} onChange={(event) => setCode(event.target.value)} required maxLength={128} /><Button type="submit" disabled={busy || !code.trim()}>{busy ? "Signing in…" : "Enter listening room"}</Button></form> : error ? <Button onClick={() => window.location.reload()}>Try again</Button> : <p role="status">Connecting…</p>}<p className="auth-hint">{publicEntry ? "Your sessions stay private. Copy to Audiotool when you’re ready." : session ? "Access is by invitation for this preview." : ""}</p></section></main>
+  if (!session) return <main className="auth-page auth-pending">
+    <Brand />
+    {error ? <>
+      <p role="alert">{error}</p>
+      <Button onClick={() => window.location.reload()}>Try again</Button>
+    </> : <p role="status">Opening your listening room…</p>}
+  </main>
+
+  const publicEntry = session.mode === "audiotool"
+  return <main className="auth-page"><Brand />
+    <section className="auth-card" aria-labelledby="sign-in-title">
+      <p className="eyebrow">Your listening room</p>
+      <h1 id="sign-in-title">Make something yours.</h1>
+      <p>{publicEntry ? "Turn an idea into music you can keep shaping in Audiotool." : "Enter your personal access code to start creating."}</p>
+      {error ? <p role="alert">{error}</p> : null}
+      {publicEntry ? <Button disabled={busy} onClick={() => void audiotoolSignIn()}>{busy ? "Opening Audiotool…" : "Sign in with Audiotool"}</Button>
+        : <form onSubmit={(event) => void signIn(event)}>
+          <label htmlFor="access-code">Access code</label>
+          <input id="access-code" type="password" autoComplete="current-password" autoCapitalize="none" spellCheck={false} value={code} onChange={(event) => setCode(event.target.value)} required maxLength={128} />
+          <Button type="submit" disabled={busy || !code.trim()}>{busy ? "Signing in…" : "Enter listening room"}</Button>
+        </form>}
+      <p className="auth-hint">{publicEntry ? "Your sessions stay private. Copy to Audiotool when you’re ready." : "Access is by invitation for this preview."}</p>
+    </section>
+  </main>
 }
