@@ -2,7 +2,7 @@
   <img src="apps/web/public/pocket-producer-mark.svg" width="64" alt="" />
   <h1>Pocket Producer</h1>
   <p>Pocket Producer uses AI to turn a text prompt into an editable Audiotool project.<br />You can change individual notes, instruments, effects and automation in Audiotool Studio.</p>
-  <p><strong><a href="https://pocketapi-production.up.railway.app/">Open Pocket Producer</a></strong> · <a href="https://www.loom.com/share/bb0a5decbf294ec18245d570e878abb7">Watch the hackathon demo</a> · <a href="#try-it-locally">Run locally</a></p>
+  <p><strong><a href="https://pocketapi-production.up.railway.app/">Open Pocket Producer</a></strong> · <a href="#try-it-locally">Run locally</a></p>
 </div>
 
 ![Last Table in Pocket Producer. The score shows six parts across five sections, with a drum edit ready to submit for bars 13–18.](docs/assets/listening-room.jpg)
