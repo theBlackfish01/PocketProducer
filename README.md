@@ -1,52 +1,50 @@
 <div align="center">
-  <img src="apps/web/public/pocket-producer-mark.svg" width="88" alt="Pocket Producer logo" />
+  <img src="apps/web/public/pocket-producer-mark.svg" width="64" alt="" />
   <h1>Pocket Producer</h1>
-  <p><strong>Your idea. An arrangement you can keep shaping.</strong></p>
-  <p>A conversational music producer that builds editable Audiotool arrangements,<br />with a living score, precise revisions and a calm place to create.</p>
-  <p><a href="#try-it-locally">Try it locally</a> · <a href="#the-creative-loop">The creative loop</a> · <a href="#how-it-works">Architecture</a> · <a href="docs/PROJECT-WALKTHROUGH.md">Project walkthrough</a></p>
+  <p>Pocket Producer uses AI to turn a text prompt into an editable Audiotool project.<br />You can change individual notes, instruments, effects and automation in Audiotool Studio.</p>
+  <p><strong><a href="https://pocketapi-production.up.railway.app/">Open Pocket Producer</a></strong> · <a href="https://www.loom.com/share/bb0a5decbf294ec18245d570e878abb7">Watch the hackathon demo</a> · <a href="#try-it-locally">Run locally</a></p>
 </div>
 
-![Pocket Producer Listening Room: a saved ambient waltz, with its musical parts and Producer updates](docs/assets/listening-room.jpg)
+![Last Table in Pocket Producer. The score shows six parts across five sections, with a drum edit ready to submit for bars 13–18.](docs/assets/listening-room.jpg)
 
-*Captured from the deployed app on October 15, 2026: an existing test arrangement in the current Listening Room. Explore its sections and parts, ask for changes, or copy a saved version to Audiotool.*
+Pocket Producer won the [Ideation category at Audiotool’s 2026 Let’s Build! hackathon](https://www.audiotool.com/LetsBuild/).
 
-## From a feeling to something you can shape
+## Try an arrangement
 
-Start with a mood, a detailed production brief, or an unfinished idea. Pocket Producer turns that direction into musical structure: sections, parts, notes, motifs, instruments, effects and automation. Follow the construction, inspect what changed, and keep the parts you love while asking for something new.
+Sign in with Audiotool and choose **New session**. Describe the music you want, add a sample or start with one of nine templates.
 
-The result is **editable music**, not just a flattened audio file. When you're ready, explicitly copy a saved arrangement to Audiotool and continue working in Studio.
+| Template preview (MP3) | Style | Tempo |
+| --- | --- | ---: |
+| [Last Table](https://pocketapi-production.up.railway.app/templates/broken-beat-v4.mp3) | Broken beat | 86 BPM |
+| [Counterweight](https://pocketapi-production.up.railway.app/templates/trap-v3.mp3) | Half-time trap | 144 BPM |
+| [Mercury Arcade](https://pocketapi-production.up.railway.app/templates/french-house-v3.mp3) | French house | 118 BPM |
 
-> **Listening:** audition source samples here, then copy your arrangement to Audiotool Studio to hear and continue editing it. In-app full-mix playback is not implemented.
+To try the edit in the screenshot, open **Choose a template** and click **Use** next to **Last Table**. Leave the prompt blank and click **Create arrangement**.
 
-## The creative loop
+Select **04 · One more** (bars 13–18) and click **Change this section**. Under **Manage parts**, click **Keep** next to **Felt bass**. Then ask for a drum edit.
 
-1. **Describe your idea.** Write a few words or a full brief. *Inspire me* and *Rewrite prompt* help you find a direction; recordings are optional.
-2. **Watch it take shape.** The Producer plans, constructs, inspects and refines through validated musical tools. The arrangement reflects confirmed changes, not simulated activity.
-3. **Explore the music.** Move between the whole piece, sections and parts. Inspect notes, recurring phrases, clips, sound settings and automation.
-4. **Give precise direction.** “Thin the drums in the build, but keep the melody and bass.” Choose a scope and protect material you want unchanged.
-5. **Compare and choose.** Inspect Before / After / Changes. Successful revisions become current automatically; comparison is read-only, and choosing another saved version is explicit.
-6. **Continue in Audiotool.** Connect your account and choose **Copy to Audiotool**. The app checks the copied structure before offering the verified project link. Copying is never automatic.
+> Drop the hi-hats for the first two bars, then bring them back. Keep the bass line.
 
-### What makes it different
+Click **Make this change**. Each completed edit saves a new version. Open **Versions** to compare it with the original or switch back.
 
-| | |
-| --- | --- |
-| **A living arrangement** | A responsive Listening Room with a section-and-part overview, musical inspection and motion tied to confirmed construction. |
-| **Creative control that stays editable** | Validated notes, motifs, instrument parameters, effects, routing, sources and automation—not an opaque generation blob. |
-| **Protected revisions** | Named material and section scope are checked against canonical data. Saved versions are immutable. |
-| **Work that survives interruption** | Durable plans, step replay, checkpoints, worker leases, cancellation and guarded continuation. |
-| **Bounded model use** | Captured per-job limits plus shared, provider and owner allowances. Unknown outcomes keep their financial holds. |
-| **An explicit Studio handoff** | Nexus mapping, readback and recoverable synchronization without pretending a saved score is heard audio. |
+To hear the full arrangement, choose **Copy to Audiotool**, then **Open in Audiotool** and press Play. The previews above use reference instruments, so the Studio mix can sound different.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Web[React + Vite] <--> API[Fastify API]
+    API <--> DB[(PostgreSQL)]
+    DB <--> Worker[Worker]
+    Worker <--> Agent[Deep Agents / LangGraph]
+    Worker -->|Copy via Nexus| Studio[Audiotool Studio]
+```
+
+The model proposes edits to a [score](docs/native-text-to-music.md). The worker checks section boundaries, note ranges and locked parts before saving a version in PostgreSQL. When you request a copy, the worker creates the project through the [Audiotool Nexus SDK](docs/nexus-integration.md) and reads it back to verify the result. Instrument parts use editable notes. Recorded samples remain audio clips.
 
 ## Try it locally
 
-### Prerequisites
-
-- **Node.js 22.14+ within the 22.x line, or Node.js 24.x** (the project requires Node `<25`).
-- **pnpm 11.19.0**. If `pnpm` is not recognized, install it with `npm install --global pnpm@11.19.0`, then open a new terminal. Alternatively, prefix the commands below with `corepack` (`corepack pnpm install …`).
-- **Docker with Compose**, running, for PostgreSQL 17.
-
-### Start with the no-cost demo
+The local demo uses fixed musical examples and requires no API keys or Audiotool account. You’ll need Node.js (22.x from 22.14 onward, or 24.x), pnpm 11.19.0 and Docker with Compose.
 
 ```sh
 git clone https://github.com/theBlackfish01/PocketProducer.git
@@ -54,23 +52,7 @@ cd PocketProducer
 pnpm install --frozen-lockfile
 ```
 
-Create the local configuration **without overwriting an existing `.env`**:
-
-```powershell
-# PowerShell
-if (!(Test-Path .env)) { Copy-Item .env.example .env }
-```
-
-<details>
-<summary>macOS / Linux shell</summary>
-
-```sh
-test -f .env || cp .env.example .env
-```
-
-</details>
-
-The example configuration starts in **fixture mode with zero spending caps**. No API key or Audiotool account is needed for the local demonstration.
+Copy `.env.example` to `.env` if you don’t already have one. Then start PostgreSQL and the app.
 
 ```sh
 pnpm db:up
@@ -80,99 +62,22 @@ pnpm seed:demo
 pnpm dev
 ```
 
-Open **http://127.0.0.1:5173**. Choose **New session**, describe an idea and select **Create arrangement**. Try a section-scoped change, protect a part, then compare versions. Fixture mode exercises the workflow using deterministic music; it is not a real-model evaluation.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Press `Ctrl+C` to stop the app, then run `pnpm db:down` to stop PostgreSQL and keep the data.
 
-The API listens on `127.0.0.1:8787`; PostgreSQL is mapped to `127.0.0.1:54329`. `pnpm dev` starts the web app, API and worker together. `Ctrl+C` stops those processes; `pnpm db:down` stops PostgreSQL without deleting its named volume.
+For live generation or Audiotool copies, follow the [setup guide](docs/USER-SETUP.md).
 
-### Use a real producer
+### Tests
 
-Add credentials only to the ignored root `.env`, set `FIXTURE_MODE=false`, and deliberately configure the combined, provider, owner and per-job allowances. The zero defaults intentionally prevent paid requests. Restart the API and worker after changing environment configuration.
-
-| Producer | Credential | Behavior |
-| --- | --- | --- |
-| GPT-6 Luna | `OPENAI_API_KEY` | Producer through the OpenAI Responses API. |
-
-New arrangements and changes use Luna automatically. Rewrite/Inspire uses a separate Luna helper. Symbolic review is not listening. Availability checks include configured credentials and application allowances—not the provider's wallet balance or a guarantee that a generation will finish. Historical model selections and charges remain intact.
-
-Read [model selection and shared usage](docs/model-selection.md) before enabling paid work. A different model or a new session does not reset accumulated usage.
-
-### Connect Audiotool
-
-Register your own Audiotool application and set `AUDIOTOOL_CLIENT_ID`. Use this exact local callback:
-
-```text
-http://127.0.0.1:5173/auth/audiotool/callback
-```
-
-Open Pocket Producer in the browser you normally use for Audiotool, choose **Connect Audiotool**, and complete consent. A saved arrangement can then be copied explicitly. See [Audiotool setup](docs/USER-SETUP.md#audiotool-application-registration) and [Nexus integration](docs/nexus-integration.md) for scopes, expiry and recovery.
-
-OAuth tokens are encrypted locally. Do not paste them into source files or the browser console. A stale or uncertain copy must be reconciled, not retried under a new identity.
-
-## How it works
-
-```mermaid
-flowchart LR
-    Room["Listening Room<br/>React + Vite"] --> API["Owner-scoped API<br/>Fastify"]
-    API --> DB[("PostgreSQL<br/>Jobs · Versions · Effects")]
-    DB --> Worker[Durable worker]
-    Worker --> Agent["Deep Agent<br/>LangGraph + scoped tools"]
-    Agent --> Score[Validated canonical score]
-    Score --> DB
-    Worker --> Nexus["Nexus adapter<br/>Explicit copy + readback"]
-    Nexus --> Studio[Audiotool Studio]
-    API --> Assets[Private local source storage]
-```
-
-The model proposes operations; domain validation, ownership, protections and financial guards decide what can happen. PostgreSQL holds canonical music, immutable revisions, job progress and effect receipts. An outbox and lease/fencing queue coordinate the worker. Provider requests and remote mutations are tracked independently so a retry cannot silently repeat an uncertain effect.
-
-| Area | Implementation |
-| --- | --- |
-| Interface | React, Vite, TypeScript, Tailwind, owned shadcn/Base UI components, Lucide, Motion + SVG |
-| Producer | Deep Agents / LangGraph, scoped runtime skills, retained creative context and validated musical tools |
-| Backend | Fastify, PostgreSQL, durable job/effect ledgers, private content-addressed assets |
-| Music | Native v2 canonical document, 960 PPQ, sections, motifs, notes, clips, routing and automation |
-| Audiotool | Pinned Nexus SDK, encrypted OAuth sessions, native mapping/readback and guarded copy recovery |
-| Verification | Vitest, PostgreSQL integration tests, scripted model transports and Playwright browser journeys |
-
-Explore the [architecture](docs/architecture.md), [native construction contract](docs/native-text-to-music.md), or the [interactive architecture course](docs/pocket-producer-course/index.html). Download/clone the repository to open the course locally; it is a self-contained static page, not a hosted demo.
-
-## Test and verify
+`pnpm check` runs lint, type checks, unit tests and the build. The integration and browser tests share a PostgreSQL test database. Start PostgreSQL with `pnpm db:up` and run these commands in order.
 
 ```sh
-pnpm lint
-pnpm typecheck
-pnpm test
 pnpm test:integration
 pnpm exec playwright install chromium
 pnpm test:e2e
-pnpm test:visual
-pnpm test:course:static
-pnpm build
 ```
 
-On Linux, use `pnpm exec playwright install --with-deps chromium` when system browser libraries are missing. Run database integration and end-to-end suites **serially**: they share an isolated `_test` database. Normal tests disable provider credentials and tracing; no paid generation or Audiotool write is part of CI.
-
-Coverage includes protected revisions, immutable history, ownership, duplicate requests, worker restart/contention, cancellation, unknown provider outcomes, quota recovery, tool errors, source handling, desktop/phone layouts and reduced motion. [STATUS](docs/STATUS.md) records actual commands and results; [testing notes](docs/testing.md) distinguish scripted evidence from live-provider evidence.
-
-## Repository guide
-
-Hosting a demo? Follow the [Railway deployment guide](docs/RAILWAY-DEPLOYMENT.md) for Sign in with Audiotool, private user sessions, persistent storage and the launch checklist.
-
-```text
-apps/web/          Listening Room and source audition
-apps/api/          HTTP API, ownership and streaming activity
-apps/worker/       Durable construction and copy execution
-packages/core/     Canonical music, agent, providers, Nexus and database
-agent-skills/      Scoped musical guidance available to the producer
-tests/             Unit, integration, browser and visual checks
-scripts/           Setup, verification and operator diagnostics
-docs/              Architecture, design, evidence and project walkthrough
-```
-
----
+[Project walkthrough](docs/PROJECT-WALKTHROUGH.md) · [Architecture](docs/architecture.md) · [Testing](docs/testing.md) · [Railway deployment](docs/RAILWAY-DEPLOYMENT.md)
 
 ## License
 
-Original project code and documentation are licensed under [Apache 2.0](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for dependency and asset provenance.
-
-<div align="center"><em>A little more intention. A little more room to make it yours.</em></div>
+The original code and documentation use the [Apache 2.0 license](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for dependencies and assets.

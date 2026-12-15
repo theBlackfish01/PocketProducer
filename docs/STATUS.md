@@ -1,5 +1,9 @@
 # Live implementation status
 
+## README walkthrough — December 15, 2026
+
+The README now uses Last Table to show how to edit bars 13–18 while keeping the bass unchanged. The screenshot comes from the current web build with the template’s reference score and a demo session. An offline Chromium check verified the section, bass protection and enabled submit button. No generation or copy was submitted. The live app, demo, award page and three MP3 links responded successfully. The MP3s matched the repository files.
+
 ## Rhythm sections — December 15, 2026, local
 
 New drafts use Last Table `broken-beat-v4` and Counterweight `trap-v3` with new rhythm sections, harmony, hooks and stereo previews. The library still offers nine choices and can reopen 17 previous editions. See [the writing and listening notes](template-rhythm-2026-12-15.md) and the local comparison in `.local/reviews/foundations-2026-12-15/listen.html`. No migration, deployment, paid generation or live Studio copy in this pass.
