@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { applyNativeOperations, nativeDocumentSchema, protectedPartHash } from "./model.js";
+import { applyNativeOperations, materializedNotes, nativeDocumentSchema, protectedPartHash } from "./model.js";
 import { seedNativeDocument } from "./producer.js";
-import { inspectEditableSound, NativeInspectionCache, sceneOperations, themeDevelopmentSchema, sectionSoundSchema } from "./construction-tools.js";
+import { batchWithoutSources, compileToolOperations, inspectEditableSound, nativeBatchSchema, NativeInspectionCache, sceneOperations, sceneWithoutSources, soundBatchSchema, themeDevelopmentSchema, sectionSoundSchema } from "./construction-tools.js";
+import { inspectScore } from "./arrangement-tools.js";
 import { discoverNativeCapabilities } from "./catalog.js";
 import { validateNativeOffline } from "./adapter.js";
 import { searchNativeResources } from "./resources.js";
@@ -11,6 +12,119 @@ const scene = { stepKey: "scene", replaceSeed: true, title: "Exact timing", stru
   motifs: [{ id: "theme", partId: "lead", name: "Theme", lengthTicks: 3840, notes: [{ id: "n", startTick: 691, durationTicks: 1201, pitch: 64, velocity: 0.7 }] }],
   placements: [{ partId: "lead", placement: { id: "one", motifId: "theme", startTick: 0, repeats: 2, transpose: 0 } }, { partId: "lead", placement: { id: "two", motifId: "theme", startTick: 7680, repeats: 2, transpose: 0 } }] };
 const built = () => applyNativeOperations(seedNativeDocument("Original melody"), sceneOperations(scene));
+
+describe("compound arrangement", () => {
+  const seed = seedNativeDocument("Two voices");
+  const base = { ...scene, placements: [], parts: [...scene.parts, { ...scene.parts[0], id: "pad", name: "Pad", role: "harmony" }] };
+  const edits = [
+    { partId: "lead", fill: [{ motifId: "theme", sectionIds: ["first", "last"] }], pan: 0.15,
+      eq: [{ id: "cut", hz: 320, db: -2, width: 0.3 }, { id: "air", hz: 6400, db: 1, width: 0.6 }],
+      curves: [{ id: "lift", target: "effect.air.postGainDb", points: [[0, 0.5], [15360, 0.57]] }] },
+    { partId: "pad", gain: 0.4, notes: [[0, 8040, 57, 0.6], [7680, 1500, 62, 0.45]],
+      curves: [{ id: "open", target: "device.filter.cutoffFrequencyHz", points: [[0, 0.25], [3840, 0.6], [7680, 0.4]] }] }
+  ];
+  const original = applyNativeOperations(seed, sceneOperations(base));
+  const combined = () => applyNativeOperations(seed, sceneOperations({ ...base, arrange: edits }, seed));
+  const batch = { stepKey: "combine", operations: [{ kind: "arrangeParts", parts: edits }] };
+
+  it("expands scene, batch and sound edits to the same replayable score and mapped Nexus entities", async () => {
+    const score = combined();
+    expect(score.parts[0]!.placements.map(p => [p.startTick, p.repeats])).toEqual([[0, 2], [7680, 2]]);
+    expect(score.parts[0]!.effects[1]).toMatchObject({ type: "stompboxParametricEqualizer", parameters: { frequencyHz: 6400, postGainDb: 1, bandwidthFactor: 0.6 } });
+    expect(score.parts[1]!.automation[0]!.points[1]).toEqual({ tick: 3840, value: 0.6, interpolation: "linear" });
+    expect(score.parts[1]).toMatchObject({ gain: 0.4, pan: 0 });
+    for (const menu of [nativeBatchSchema, soundBatchSchema]) {
+      const ops = compileToolOperations(menu.parse(batch).operations, original);
+      expect(applyNativeOperations(original, ops)).toEqual(score);
+      expect(JSON.stringify(batch.operations).length).toBeLessThan(JSON.stringify(ops).length / 2);
+    }
+    const together = compileToolOperations([...sceneOperations(base), ...batch.operations], seed);
+    expect(applyNativeOperations(seed, together)).toEqual(score);
+    const mapped = await validateNativeOffline(score);
+    expect(mapped.readback).toMatchObject({ effectDevices: 2, automationEvents: 5 });
+    expect(mapped.structuralReadback.automationTracks).toBe(2);
+  });
+
+  it("reads the realized parts, including notes held into a section, with no double counting or hidden truncation", () => {
+    const score = combined();
+    const read = inspectScore(score, { partIds: ["lead", "pad"], sectionIds: ["last"] });
+    expect(read.parts[0]!.events).toEqual([[8371, 1201, 64, 0.7], [12211, 1201, 64, 0.7]]);
+    expect(read.parts[0]!.placements).toEqual([{ ...score.parts[0]!.placements[1], lengthTicks: 3840 }]);
+    expect(read.parts[1]!.events).toEqual(edits[1]!.notes);
+    expect(inspectScore(score, { partIds: ["pad"], sectionIds: ["first", "last"] }).parts[0]!.events).toHaveLength(2);
+    expect(() => inspectScore(score, { partIds: ["missing"] })).toThrow(/Unknown part/);
+    expect(() => inspectScore(score, { partIds: ["pad"], sectionIds: ["missing"] })).toThrow(/Unknown section/);
+    score.parts[1]!.notes = Array.from({ length: 400 }, (_, i) => ({ ...score.parts[1]!.notes[0]!, id: `n-${i}`, startTick: i }));
+    const dense = inspectScore(score, { partIds: ["pad"] });
+    expect(dense.documentHash).not.toBe(read.documentHash);
+    expect(dense.parts[0]!.events).toHaveLength(384);
+    expect(dense.parts[0]!.omittedEvents).toBe(16);
+    expect(materializedNotes(score, "pad")).toHaveLength(400);
+  });
+
+  it("rejects ambiguous fills, colliding curves and invalid later rows instead of partially applying an edit", () => {
+    const write = (parts: unknown[]) => sceneOperations({ stepKey: "try", arrange: parts }, original);
+    expect(() => write([{ partId: "pad" }])).toThrow(/No edits/);
+    expect(() => write([edits[0], edits[0]])).toThrow(/Repeated part/);
+    expect(() => write([{ partId: "lead", fill: [{ motifId: "theme", sectionIds: ["last", "last"] }] }])).toThrow(/already plays/);
+    expect(() => write([{ partId: "pad", fill: edits[0]!.fill }])).toThrow(/No motif/);
+    expect(() => write([edits[0], { partId: "pad", notes: [[0, 10, 45, 1.01]] }])).toThrow();
+    expect(() => write([edits[0], { partId: "pad", eq: [{ id: "ouch", hz: 500, db: 20, width: 0.3 }] }])).toThrow();
+    expect(() => write([edits[0], { partId: "pad", curves: [{ id: "x", target: "gain", points: [[0, 0], [0, 1]] }] }])).toThrow(/Invalid automation/);
+    expect(() => write([{ partId: "lead", gain: 0, eQ: [] }])).toThrow();
+    expect(() => sceneOperations({ ...base, motifs: [{ ...base.motifs[0], lengthTicks: 3000 }], arrange: edits }, seed)).toThrow(/cannot tile/);
+    expect(() => compileToolOperations([{ kind: "arrangeParts", parts: [{ partId: "pad", curves: edits[1]!.curves }] }], combined())).toThrow(/already exists/);
+    expect(() => applyNativeOperations(original, write(edits), ["pad"])).toThrow(/Protected part/);
+    expect(original).toEqual(applyNativeOperations(seed, sceneOperations(base)));
+  });
+
+  it("keeps the expanded limit and does not silently drop owned recordings on the source-free menu", () => {
+    const prefix = Array.from({ length: 126 }, () => ({ kind: "setMix", partId: "lead", gain: 0.6 }));
+    expect(() => compileToolOperations([...prefix, ...batch.operations], original)).toThrow(/limit 128/);
+    expect(sceneWithoutSources.parse({ ...base, arrange: edits }).arrange).toEqual(edits);
+    expect(() => sceneWithoutSources.parse({ ...base, parts: [{ ...base.parts[0], sourceRegions: [{}] }] })).toThrow();
+    const available = batchWithoutSources.shape.operations.element.options.map(o => o.shape.kind.value);
+    expect(available).toEqual(nativeBatchSchema.shape.operations.element.options.map(o => o.shape.kind.value)
+      .filter(name => !["placeSource", "replaceSource", "removeSource"].includes(name)));
+    expect(available).toContain("placeLibrarySample");
+  });
+
+  it("recognizes channel pan in compound automation without accepting an invented target or hiding duplicate lanes", () => {
+    const lane = (target: string) => ({ id: "move", target, points: [[0, 0.4], [3840, 0.6]] });
+    const write = (target: string) => sceneOperations({ stepKey: "pan", arrange: [{ partId: "pad", curves: [lane(target)] }] }, original);
+    expect(write("channel.pan")).toEqual(write("pan"));
+    expect(write("channel.gain")).toEqual(write("gain"));
+    expect(write("device.gain")).not.toEqual(write("gain"));
+    expect(() => write("channel.spatial")).toThrow(/unsupported or dangling/);
+    expect(() => sceneOperations({ stepKey: "dup", arrange: [{ partId: "pad", curves: [lane("pan"), { ...lane("channel.pan"), id: "other" }] }] }, original)).toThrow(/already exists/);
+  });
+
+  it("moves pitched parts once through rests, shared phrases and held notes without changing the phrasing", () => {
+    const score = combined();
+    const pad = score.parts[1]!;
+    pad.notes = [{ ...pad.notes[0]!, velocity: 0.63729 }];
+    score.motifs.push({ ...score.motifs[0]!, id: "unused" });
+    const shift = { kind: "transposeParts", partIds: ["lead", "pad", "lead"], semitones: 2 };
+    const operations = compileToolOperations(nativeBatchSchema.parse({ stepKey: "lift", operations: [shift] }).operations, score);
+    expect(operations.map(o => o.kind)).toEqual(["replaceMotif", "replaceNotes"]);
+    const moved = applyNativeOperations(score, operations);
+    for (const p of score.parts) {
+      expect(materializedNotes(moved, p.id)).toEqual(materializedNotes(score, p.id).map(n => ({ ...n, pitch: n.pitch + 2 })));
+    }
+    expect(moved.motifs[1]).toEqual(score.motifs[1]);
+    expect(moved.parts[0]).toEqual(score.parts[0]);
+    expect(moved.parts[1]!.notes[0]).toMatchObject({ velocity: 0.63729, durationTicks: 8040 });
+    expect(() => applyNativeOperations({ ...score, protectedMotifIds: ["theme"] }, operations)).toThrow(/Protected motif/);
+    expect(() => applyNativeOperations(score, operations, ["pad"])).toThrow(/Protected part/);
+    expect(() => compileToolOperations([{ ...shift, semitones: 0 }], score)).toThrow();
+    expect(() => compileToolOperations([shift], original)).toThrow(/Cannot transpose/);
+    pad.role = "percussion";
+    expect(() => compileToolOperations([shift], score)).toThrow(/Cannot transpose/);
+    pad.role = "harmony";
+    pad.notes[0]!.pitch = 126;
+    expect(() => compileToolOperations([shift], score)).toThrow(/MIDI range/);
+  });
+});
 
 describe("focused construction tools", () => {
   it("expands compact patterns exactly with stable bounded note IDs and ordinary validation", async () => {

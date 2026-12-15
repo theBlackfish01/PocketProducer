@@ -55,7 +55,7 @@ async function prepared(profile: "standard" | "extended" = "standard", model = "
   return { job, session };
 }
 
-it.each(["tidal-ambient-v1", "tidal-ambient-v2", "trap-v1", "tidal-ambient-v3", "trap-v2"])("saves the selected %s score unchanged without invoking a model when no customization was requested", async (id) => {
+it.each(["tidal-ambient-v1", "tidal-ambient-v2", "trap-v1", "tidal-ambient-v3", "trap-v2", "trap-v3", "broken-beat-v3", "broken-beat-v4"])("saves the selected %s score unchanged without invoking a model when no customization was requested", async (id) => {
   const project = await createProject(owner, "Template as written");
   const selected = findArrangementTemplate(id)!;
   const direction = templateStartingDirection(selected);
@@ -100,10 +100,9 @@ it("binds the brief to the chosen template and edits its real score through the 
   expect(nativeMusicHash(replay.document)).toBe(nativeMusicHash(current));
 });
 
-it("saves and replays a Drop hat edit from a checked Counterweight direction", async () => {
+it.each(["trap-v2", "trap-v3"] as const)("saves and replays a Drop hat edit from a checked Counterweight direction on %s", async (templateId) => {
   const project = await createProject(owner, "Counterweight hat edit");
-  const templateId = "trap-v2";
-  const original = buildReference(starterReferences.find(ref => ref.id === templateId)!);
+  const original = buildReference([...previousStarterReferences, ...starterReferences].find(ref => ref.id === templateId)!);
   const direction = "Thin the hats in the Drop. Keep the kick and snare.";
   const checked = await interpretNativeDirection(owner, project.id, randomUUID(), { direction, templateId, expectedHeadId: null }, scriptedBrief({
     roles: [briefRole("change", "drums", "Thin the hats in the Drop", "Drop", true), briefRole("preserve", "drums", "Keep the kick and snare", "Drop")]
@@ -121,7 +120,7 @@ it("saves and replays a Drop hat edit from a checked Counterweight direction", a
   expect(await jobSnapshot(owner, job.id)).toMatchObject({ state: "succeeded" });
   const saved = (await nativeSnapshot(owner, project.id)).current!.document;
   expect(materializedNotes(saved, "drums").length).toBeLessThan(materializedNotes(original, "drums").length);
-  expect((await loadNativeSteps(job.id)).map(s => s.key)).toEqual(["template-trap-v2", "drop-hats"]);
+  expect((await loadNativeSteps(job.id)).map(s => s.key)).toEqual(["template-" + templateId, "drop-hats"]);
   const replay = new NativeToolSession(job, seedNativeDocument(direction), true, createNativeLibrary(null));
   await replay.replay();
   expect(nativeMusicHash(replay.document)).toBe(nativeMusicHash(saved));
@@ -792,6 +791,31 @@ it("compiles recipes, chord symbols, in-key moves and feel into explicit stored 
   expect((await nativeDraftView(owner, job.projectId, job.id)).stepCount).toBe(3);
 }, 30_000);
 
+it("reports recovered written chords on the first scene and replays the same step without duplicating notes", async () => {
+  const job = await create();
+  const scene = { stepKey: "piano", replaceSeed: true, title: "Answer",
+    structure: { bars: 4, sections: [{ id: "a", name: "A", startBar: 0, endBar: 2 }, { id: "b", name: "B", startBar: 2, endBar: 4 }] },
+    parts: [{ id: "keys", name: "Keys", role: "harmony", recipe: "lofi-keys" }],
+    patterns: [{ id: "chord", name: "F", partId: "keys", lengthTicks: 3840,
+      events: [[0, 2400, 53, .6], [0, 2400, 57, .56], [0, 2400, 60, .48], [2880, 1100, 65, .5]] }],
+    placements: [{ partId: "keys", placement: { id: "repeat", motifId: "chord", startTick: 0, repeats: 4, transpose: 0 } }],
+    harmony: [{ sectionIds: ["a", "b"], chords: [{ symbol: "F", bars: 1 }] }] };
+  const step = { name: "compose_native_scene", args: scene };
+  const producer = fakeModel().respondWithTools([step]).respondWithTools([step]).respond(new AIMessage("Finished"));
+  await processJob(job, { scriptedModel: producer, library: createNativeLibrary(null) });
+  const snapshot = await jobSnapshot(owner, job.id);
+  expect(snapshot.state, snapshot.error_message ?? "").toBe("succeeded");
+  const reply = JSON.stringify(producer.calls[1]?.messages);
+  expect(reply).toContain("Unassigned harmony was not applied");
+  expect(reply).toContain("Trimmed releases");
+  expect(JSON.stringify(producer.calls[2]?.messages)).toMatch(/replayed\\?":\s*true/);
+  const current = (await nativeSnapshot(owner, job.projectId)).current!.document;
+  const keys = materializedNotes(current, "keys");
+  expect(keys).toHaveLength(16);
+  expect(keys.at(-1)?.durationTicks).toBe(960);
+  expect((await nativeDraftView(owner, job.projectId, job.id)).stepCount).toBe(1);
+}, 30_000);
+
 it("pins a GM kit named on a scene part, writes its groove and shared reverb, and replies correctably without a library", async () => {
   // A real Gakki preset from the offline SDK, served by a fake pinned catalog.
   const source = await createOfflineDocument({ validated: true });
@@ -961,11 +985,49 @@ it("keeps incremental scenes and recent inspection context after music, with foc
   const envelopes = (await getPool().query("SELECT output->'inputReservationBytes'->>'envelope' AS bytes FROM effect WHERE job_id=$1 AND step='producer-model-call' ORDER BY created_at", [job.id])).rows;
   expect(Number(envelopes[2]?.bytes)).toBeLessThan(50_000);
   expect(Number(envelopes[4]?.bytes)).toBeLessThan(50_000);
+  expect(Number(envelopes[9]?.bytes)).toBeLessThan(50_000);
   const score = (await nativeSnapshot(owner, job.projectId)).current!.document;
   expect(score.parts[0]).toMatchObject({ gain: 0.5, pan: 0.1 });
   expect(score.parts[0]!.automation).toHaveLength(1);
   expect(score.motifs.map((m) => m.id)).toEqual(["opening", "answer"]);
   expect((await nativeDraftView(owner, job.projectId, job.id)).stepCount).toBe(4);
+}, 30_000);
+
+it("keeps compound edits atomic, replays the original step, and inspects the new score in one read", async () => {
+  const job = await create("standard", "gpt-6-luna");
+  const scene = { stepKey: "opening", replaceSeed: true, structure: { bars: 4, sections: [
+    { id: "first", name: "Question", startBar: 0, endBar: 2 }, { id: "last", name: "Answer", startBar: 2, endBar: 4 }
+  ] }, parts: [{ id: "lead", name: "Lead", role: "melody", device: { type: "heisenberg", parameters: {} } }],
+    patterns: [{ id: "hook", partId: "lead", name: "Hook", lengthTicks: 3840, events: [[0, 480, 64, 0.7], [1440, 480, 67, 0.65]] }],
+    arrange: [{ partId: "lead", fill: [{ motifId: "hook", sectionIds: ["first", "last"] }] }] };
+  const edit = (target: string) => ({ stepKey: "polish", operations: [{ kind: "arrangeParts", parts: [
+    { partId: "lead", eq: [{ id: "bite", hz: 2200, db: 1, width: 0.45 }], notes: [[14400, 720, 64, 0.6]],
+      curves: [{ id: "lift", target, points: [[0, 0.5], [15360, 0.6]] }] }
+  ] }] });
+  const read = { name: "inspect_native_score", args: { partIds: ["lead"], sectionIds: ["last"] } };
+  const fixed = { name: "apply_native_batch", args: edit("effect.bite.postGainDb") };
+  const model = fakeModel().respondWithTools([{ name: "record_native_plan", args: plan }])
+    .respondWithTools([{ name: "compose_native_scene", args: scene }])
+    .respondWithTools([{ name: "select_native_tools", args: { focus: "batch" } }])
+    .respondWithTools([{ name: "apply_native_batch", args: edit("effect.missing.postGainDb") }])
+    .respondWithTools([read]).respondWithTools([fixed]).respondWithTools([fixed]).respondWithTools([read])
+    .respondWithTools([{ name: "finish_native_arrangement", args: {} }]).respond(new AIMessage("Finished"));
+  await processJob(job, { scriptedModel: model, scriptedReviewer: fakeModel().respond(good()), library: createNativeLibrary(null) });
+  const snapshot = await jobSnapshot(owner, job.id);
+  expect(snapshot.state, snapshot.error_message ?? "").toBe("succeeded");
+  const lastReply = (index: number) => model.calls[index]!.messages.at(-1)!.text;
+  expect(lastReply(4)).toContain("unsupported or dangling");
+  expect(lastReply(5)).toContain('"effects":[]');
+  expect(lastReply(5)).not.toContain("14400,720");
+  expect(lastReply(7)).toContain('"replayed":true');
+  expect(lastReply(8)).toContain("14400,720,64,0.6");
+  expect(lastReply(8)).toContain('"omittedEvents":0');
+  expect(lastReply(8)).toContain('"inspectedSectionIds":[]');
+  const score = (await nativeSnapshot(owner, job.projectId)).current!.document;
+  expect(materializedNotes(score, "lead")).toHaveLength(9);
+  expect(score.parts[0]!.effects).toHaveLength(1);
+  expect(score.parts[0]!.automation).toHaveLength(1);
+  expect((await nativeDraftView(owner, job.projectId, job.id)).stepCount).toBe(2);
 }, 30_000);
 
 it("projects confirmed draft titles without renaming explicit titles or exposing another owner's work", async () => {

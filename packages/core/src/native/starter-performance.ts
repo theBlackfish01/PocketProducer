@@ -2,6 +2,7 @@ import type { NativeDocument, NativePart } from "./model.js";
 import type { Starter } from "./starters.js";
 import type { StarterFamilyId } from "./template-catalog.js";
 import { starterMix } from "./starter-mix.js";
+import { grooveBar, quietHats } from "./starter-grooves.js";
 
 // Quarter = 960 ticks. Pitched players can push or lag the grid. The four kit
 // lanes are kick, snare, closed hat and open hat on exact sixteenth cells.
@@ -18,6 +19,41 @@ export function phrase(part: NativePart, offset: number, pitches: number[], atta
 }
 
 type Energy = Starter["arc"][number];
+
+// Optional accompaniment for a foreground piano, pluck or arranged strings.
+// Keep each style's first accent, existing rests and final cadence. Sustain
+// the inner voices instead of filling the hook with repeated block chords.
+export function accompanyHook(keys: NativePart, sections: NativeDocument["sections"], arc: Energy[], voicings: number[][], ticks: number) {
+  // A held MIDI chord can still disappear on a stab patch. Keep the attack
+  // and filter movement, but give the quiet section a sustaining instrument.
+  const patch = keys.device.parameters;
+  if (keys.device.type === "heisenberg" && (patch["envelopeMain.sustainFactor"] ?? 1) < .48)
+    patch["envelopeMain.sustainFactor"] = .48;
+  const bars = Map.groupBy(keys.notes, n => Math.floor(n.startTick / ticks));
+  keys.notes = [];
+  for (const [i, section] of sections.entries()) {
+    const energy = arc[i]!;
+    for (let bar = section.startBar; bar < section.endBar; bar++) {
+      const notes = bars.get(bar);
+      if (!notes?.length) continue;
+      if (bar === voicings.length - 1) { keys.notes.push(...notes); continue; }
+      const offset = bar * ticks, local = bar - section.startBar;
+      const turn = bar === section.endBar - 1 || local % 4 === 3;
+      const chord = voicings[bar]!;
+      const start = notes[0]!.startTick - offset;
+      // Leave the pickup clear. On alternate lifted bars the upper voices
+      // answer after the long chord releases, ahead of the next downbeat.
+      const answer = energy === "lift" && local % 2 === 0 && !turn && start < ticks / 3;
+      const release = ticks - (answer ? 1350 : turn ? 790 : 330);
+      const velocity = { open: .52, pocket: .50, break: .56, lift: .59, close: .43 }[energy];
+      const duration = Math.min(ticks - start - 60, Math.max(190, release - start));
+      if (duration < 1) { keys.notes.push(...notes); continue; }
+      phrase(keys, offset, chord, [[start, duration, velocity * (local % 2 ? .90 : 1)]], 1, 12);
+      if (answer) phrase(keys, offset, chord.slice(-2), [[ticks - 950, 405, .43]], 1, 16);
+    }
+  }
+}
+
 type Performance = {
   family: StarterFamilyId; input: Starter; sections: NativeDocument["sections"]; ticks: number;
   bass: NativePart; keys: NativePart; lead: NativePart | undefined; drums: NativePart | undefined;
@@ -136,8 +172,15 @@ export function arrangePerformance(p: Performance) {
   const mix = starterMix(input.id);
   const kit = tide || waltz ? undefined : kits[family];
   if (kit && drums) Object.assign(drums.device.parameters, kit.parameters);
+  if (drums && input.id === "broken-beat-v4") Object.assign(drums.device.parameters, {
+    "bassdrum.gain": .96, "bassdrum.decay": .34, "snaredrum.tone": .47, "snaredrum.snappy": .73
+  });
+  if (drums && input.id === "trap-v3") Object.assign(drums.device.parameters, {
+    "bassdrum.gain": .98, "bassdrum.decay": .18, "snaredrum.snappy": .74
+  });
   if (drums && mix?.snare !== undefined) drums.device.parameters["snaredrum.gain"] = mix.snare;
   const cutoff: NativePart["automation"][number]["points"] = [], leadGain: typeof cutoff = [], drumGain: typeof cutoff = [];
+  const hatDips: typeof drumGain = [];
   for (const [i, section] of p.sections.entries()) {
     const energy = input.arc[i]!, start = section.startBar * ticks, end = section.endBar * ticks;
     const bridge = mix && energy === "break";
@@ -160,6 +203,22 @@ export function arrangePerformance(p: Performance) {
         const roll = tide ? 205 : waltz ? 55 : bossa ? 14 : 0;
         phrase(keys, offset, chord, [[0, ticks - roll * (chord.length - 1) - (spacious ? 96 : 320), .69]], 1, roll);
         if (input.bassLine !== "authored") phrase(bass, offset, root, [[0, ticks - (spacious ? 150 : 580), .73]], 1);
+        continue;
+      }
+      if (input.id === "broken-beat-v4" || input.id === "trap-v3") {
+        const line = grooveBar({ id: input.id, energy, nextEnergy: input.arc[i+1], pocket: input.pocket,
+          local, last, hasOpeningBell: !!lead && bar === 0, root: root[0]!, next, chord });
+        if (line.kit) {
+          placeKit(p, line.kit[0], line.kit[1], bar);
+          if (input.pocket !== "spare") for (const cell of quietHats(input.id, line.kit[0])) {
+            const tick = offset + 240 * cell;
+            hatDips.push({ tick: tick - 24, value: level * .53, interpolation: "step" },
+              { tick: tick + 212, value: level, interpolation: "step" });
+          }
+        }
+        if (input.bassLine !== "authored") phrase(bass, offset, root, line.bass, level);
+        for (const [j, attack] of line.keys.entries())
+          phrase(keys, offset, j === 0 ? chord : chord.slice(-2), [attack], level, family === "trap-v1" ? 10 : 17);
         continue;
       }
       if (kit && p.kit) {
@@ -241,6 +300,12 @@ export function arrangePerformance(p: Performance) {
   if (lead) {
     leadGain.push({ tick: end, value: spacious ? .28 : .48, interpolation: "linear" });
     lead.automation.push({ id: "phrase-expression", target: "device.gain", points: leadGain });
+  }
+  // Longer custom forms may exceed the lane budget. Keep the whole section
+  // arc in that case rather than applying accents only to the first bars.
+  if (hatDips.length && drumGain.length + hatDips.length <= 128) {
+    drumGain.push(...hatDips);
+    drumGain.sort((a,b) => a.tick - b.tick);
   }
   if (drums) drums.automation.push({ id: "kit-accents", target: "device.gain", points: drumGain });
 }

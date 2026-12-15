@@ -5,8 +5,9 @@ import { nativeDocumentSchema, type NativeDocument, type NativePart } from "./mo
 import { readNativeRecipe } from "./resources.js";
 import type { NativeBrief } from "./brief.js";
 import { arrangementTemplateIds, arrangementTemplates, originalArrangementTemplates, starterFamilyId, type StarterFamilyId } from "./template-catalog.js";
-import { arrangePerformance, phrase, type Attack, type KitBar } from "./starter-performance.js";
+import { accompanyHook, arrangePerformance, phrase, type Attack, type KitBar } from "./starter-performance.js";
 import { isCharacterEffect, starterMix, voiceEnsemble } from "./starter-mix.js";
+import { grooveVoicing } from "./starter-grooves.js";
 
 // These version IDs describe musical content. Keep the old definition when publishing a new version.
 export const starterSchema = z.object({
@@ -15,6 +16,7 @@ export const starterSchema = z.object({
   arc: z.array(z.enum(["open", "pocket", "break", "lift", "close"])).min(1).max(24).describe("One per section. lift restores the groove, close thins it."),
   landing: z.string().min(1).max(16).describe("Final-bar chord"),
   pocket: z.enum(["spare", "signature", "driving"]).default("signature"),
+  supportKeys: z.boolean().optional().describe("Quiet held chords behind a featured hook, piano or strings"),
   bassLine: z.enum(["starter", "authored"]).optional().describe("authored leaves bass empty for your patterns"),
   lead: z.boolean().default(true).describe("Use part 'lead' for your motifs. Set false for no lead or your own part.")
 }).strict();
@@ -141,13 +143,21 @@ export function arrangeStarter(input: Starter, structure: Structure, requestedMe
   const cycle = input.chords.map(parse);
   const landing = parse(input.landing);
   const chords = Array.from({ length: structure.bars }, (_, i) => i === structure.bars - 1 ? landing : cycle[i % cycle.length]!);
-  const bassLine = family === "trap-v1" ? bassRootLine(chords.map(c => c.bass), 28, 43) : bassRootLine(chords.map(c => c.bass), 36, 51);
+  // A single octave keeps repeated sub notes at the same weight. In
+  // Counterweight this also lets G1 walk down to D1 without jumping to D2.
+  const roots = chords.map(c => c.bass);
+  const bassLine = input.id === "trap-v3" ? bassRootLine(roots, 26, 37)
+    : input.id === "broken-beat-v4" ? bassRootLine(roots, 34, 45)
+    : family === "trap-v1" ? bassRootLine(roots, 28, 43) : bassRootLine(roots, 36, 51);
   const mix = starterMix(input.id);
   // Leave the upper octave to the hook. Retain two full octaves for inversions
   // and doubled roots when the producer writes its own chord cycle.
   const lowKeys = house || family === "broken-beat-v1" || waltz;
   const register: [number, number] = mix ? (lowKeys ? [47, 70] : [49, 72]) : (spacious ? [54, 78] : [53, 77]);
   const voicings = voiceProgression(chords, { register, voices: 4, style: spacious ? "open" : "close", extensions: "as-written" });
+  if (input.id === "trap-v3" || input.id === "broken-beat-v4") {
+    for (const [i, chord] of chords.entries()) voicings[i] = grooveVoicing(input.id, chord.symbol, voicings[i]!);
+  }
   const bass = voice("bass", sound.names[0], "bass", sound.bass, spacious ? .54 : .71, 0);
   const keys = voice("keys", sound.names[1], "harmony", sound.keys, mix?.keys ?? (spacious ? .50 : .52), -.13);
   const parts = [bass, keys];
@@ -164,6 +174,7 @@ export function arrangeStarter(input: Starter, structure: Structure, requestedMe
   if (!originalArrangementTemplates.some(template => template.id === input.id)) {
     arrangePerformance({ family, input, sections: structure.sections, ticks, bass, keys, lead, drums, motifs,
       bassLine, voicings, bassFigure: sound.bassFigure, keysFigure: sound.keysFigure, kit: sound.drumBars });
+    if (input.supportKeys) accompanyHook(keys, structure.sections, input.arc, voicings, ticks);
     return { parts, motifs, meter, tempo: structure.tempoBpm ?? sound.tempo, space: spacious ? "hall" as const : "room" as const };
   }
   const curve: NativePart["automation"][number]["points"] = [];
@@ -224,5 +235,6 @@ export function arrangeStarter(input: Starter, structure: Structure, requestedMe
   keys.automation.push({ id: "timbre-arc", target: "device.filter.cutoffFrequencyHz", points: curve });
   if (drums && kitGain.length) drums.automation.push({ id: "kit-accents", target: "gain", points: kitGain });
   if (input.bassLine === "authored") bass.notes = [];
+  if (input.supportKeys) accompanyHook(keys, structure.sections, input.arc, voicings, ticks);
   return { parts, motifs, meter, tempo: structure.tempoBpm ?? sound.tempo, space: spacious ? "hall" as const : "room" as const };
 }

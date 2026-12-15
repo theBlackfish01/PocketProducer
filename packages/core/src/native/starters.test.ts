@@ -11,6 +11,8 @@ import { checkReviewedKitReplacement, editPassage } from "./passage-edits.js";
 import { arrangementTemplates, findArrangementTemplate, revisedArrangementTemplates, starterFamilyId } from "./template-catalog.js";
 import { starterSuggestions } from "./starters.js";
 import { symbolicNativeReview, validateNativeReview } from "./critique.js";
+import { compactNativeReviewEvidence } from "./review-evidence.js";
+import { chordAttacks } from "./harmony.js";
 
 async function expectPreview(id: string, hash: string) {
   const file = await open(resolve(REPOSITORY_ROOT, "apps/web/public/templates", id + ".mp3"), "r");
@@ -82,10 +84,11 @@ describe("original arrangement starters", () => {
   it("suggests at most two fitting starters, respecting a captured meter and whole-piece absences", () => {
     expect(starterSuggestions("A skipping UK garage instrumental", null)[0]).toContain("two-step-v2");
     expect(starterSuggestions("A slow one-drop instrumental", null)[0]).toContain("dub-v2");
-    expect(starterSuggestions("A restrained half-time trap beat", null)[0]).toContain("trap-v2");
+    expect(starterSuggestions("A restrained half-time trap beat", null)[0]).toContain("trap-v3");
+    expect(starterSuggestions("A broken beat in E-flat", null)[0]).toContain("broken-beat-v4");
     for (const direction of ["Write a bossa nova instrumental. No trap or 808s.", "No trap, use bossa nova", "Bossa nova without any trap, phonk or 808s"])
       expect(starterSuggestions(direction, null)).toEqual([expect.stringContaining("bossa-nova")]);
-    expect(starterSuggestions("No vocals and a trap groove", null)[0]).toContain("trap-v2");
+    expect(starterSuggestions("No vocals and a trap groove", null)[0]).toContain("trap-v3");
     expect(starterSuggestions("French house with some neo-soul and a waltz feel", null)).toHaveLength(2);
     expect(starterSuggestions("Unmetered solo piano inspired by disco", null)).toEqual([]);
     expect(starterSuggestions("French house", { meter: { numerator: 7, denominator: 8, quote: "7/8" }, roles: [] })).toEqual([]);
@@ -103,6 +106,51 @@ describe("original arrangement starters", () => {
     expect(docs[2]!.parts.some(p => p.id === "lead")).toBe(false);
   });
 
+  it("lets a hook breathe without replacing the bass, drums, authored lead or final chord", async () => {
+    for (const reference of [...starterReferences, getTemplateReference("trap-v2"), getTemplateReference("broken-beat-v3")]) {
+      const scene = referenceScene(reference);
+      const doc = applyNativeOperations(seed, sceneOperations({ ...scene, starter: { ...scene.starter, supportKeys: true } }, seed));
+      const old = applyNativeOperations(seed, sceneOperations(scene, seed));
+      const keys = (score: typeof doc) => materializedNotes(score, "keys");
+      const end = (doc.bars - 1) * barTicks(doc);
+      expect(keys(doc).filter(n => n.startTick >= end)).toEqual(keys(old).filter(n => n.startTick >= end));
+      expect(doc.parts.filter(p => p.id !== "keys")).toEqual(old.parts.filter(p => p.id !== "keys"));
+      if (reference.id === "trap-v2") {
+        expect(keys(doc).length).toBeLessThan(keys(old).length);
+        const patch = (score: typeof doc) => score.parts.find(p => p.id === "keys")!.device.parameters;
+        expect(patch(doc)["envelopeMain.sustainFactor"]).toBe(.48);
+        expect(patch(old)["envelopeMain.sustainFactor"]).toBe(.27);
+        const start = doc.sections[2]!.startBar * barTicks(doc);
+        expect(keys(doc).find(n => n.startTick >= start)?.velocity).toBeCloseTo(.56);
+        await validateNativeOffline(doc);
+      }
+    }
+  });
+
+  it("counts tight rolled voicings as one attack, thins whole chords and can leave keys out of a break", async () => {
+    const doc = buildReference(getTemplateReference("trap-v2"));
+    const section = doc.sections[2]!, ticks = barTicks(doc);
+    const inBreak = (n: { startTick: number }) => n.startTick >= section.startBar * ticks && n.startTick < section.endBar * ticks;
+    const keys = (score: typeof doc) => materializedNotes(score, "keys");
+    const before = chordAttacks(keys(doc).filter(inBreak), ticks);
+    expect(before.some(group => group.length > 1 && group[1]!.startTick > group[0]!.startTick)).toBe(true);
+    const facts = symbolicNativeReview(doc, null);
+    expect(facts.sections[2]!.parts.find(p => p.id === "keys")?.chordAttackGroups).toBe(before.length);
+    const compact = compactNativeReviewEvidence(facts, true);
+    expect(compact.sections[2]!.parts.find(row => row[0] === "keys")?.[compact.evidenceLayout.part.indexOf("chordAttackGroups")]).toBe(before.length);
+    const thin = applyNativeOperations(doc, editPassage(doc, section.id, { kind: "thin", partIds: ["keys"] }));
+    const after = chordAttacks(keys(thin).filter(inBreak), ticks);
+    expect(after.length).toBeLessThan(before.length);
+    for (const group of after) expect(before).toContainEqual(group);
+    const rest = { kind: "rest" as const, partIds: ["keys"] };
+    const rested = applyNativeOperations(doc, editPassage(doc, section.id, rest));
+    expect(keys(rested)).toEqual(keys(doc).filter(n => !inBreak(n)));
+    expect(rested.parts.filter(p => p.id !== "keys")).toEqual(doc.parts.filter(p => p.id !== "keys"));
+    expect(() => editPassage({ ...doc, protectedPartIds: ["keys"] }, section.id, rest)).toThrow(/protected/);
+    expect(() => editPassage(doc, section.id, { ...rest, partIds: ["drums"] })).toThrow(/restKitSection/);
+    await validateNativeOffline(rested);
+  });
+
   it("thins the pocket while retaining kick/snare timing, complete voicings and other sections", async () => {
     const before = buildReference(ref), section = before.sections[1]!, bar = barTicks(before);
     const after = applyNativeOperations(before, editPassage(before, section.id, { kind: "thin", partIds: ["drums", "keys", "bass"] }));
@@ -117,7 +165,7 @@ describe("original arrangement starters", () => {
     expect(() => applyNativeOperations(locked, editPassage(locked, section.id, { kind: "thin", partIds: ["keys"] }))).toThrow(/protected/i);
     await validateNativeOffline(after);
   });
-  it.each(["trap-v1", "trap-v2"] as const)("thins %s Drop hats in a full five-slot kit and preserves the shared turnaround", async id => {
+  it.each(["trap-v1", "trap-v2", "trap-v3"] as const)("thins %s Drop hats in a full five-slot kit and preserves the shared turnaround", async id => {
     const before = buildReference(getTemplateReference(id));
     const drop = before.sections.find(section => section.name === "Drop")!;
     const edit = { kind: "thin" as const, partIds: ["drums"] };
@@ -299,6 +347,8 @@ describe("original arrangement starters", () => {
 
 describe("current arrangements", () => {
   const hashes = {
+    "broken-beat-v4": "73e2d4d3b17f7011f45203ef1991799813beb14263f905d4245d4a5dbc068aee",
+    "trap-v3": "333a60913955eb0bf4088eedbbb05ed44f71a056546794b94484d3c4f4076c62",
     "french-house-v3": "4eeb818f2035b1e54a23c8972dfbcab31b49873b7b9bae39065d384498908fe6",
     "broken-beat-v3": "e2f246db62c1559d7bddbf0e96f3f105adab41a9326eee7ff9546d2b056bdd52",
     "chamber-waltz-v3": "a8331da1d14af487d44b7343ee23eb072aa5cae02e7a097ace7478517926ccab",
@@ -364,9 +414,8 @@ describe("current arrangements", () => {
     }
     expect(sdk.readback.drumMachines).toBe(drums ? 1 : 0);
     const tail = score.parts.find(p => p.id === "lead")!.automation.find(curve => curve.id === "phrase-space");
-    const current = arrangementTemplates.some(t => t.id === ref.id);
-    if (current) {
-      // These nine breaks deliberately lose the bass and kick. One of the
+    if ("previousId" in findArrangementTemplate(ref.id)!) {
+      // These breaks deliberately lose the bass and kick. One of the
       // written voices should still carry the listener through to the pickup.
       const start = rest.startBar * ticks, end = rest.endBar * ticks;
       const voices = score.parts.filter(p => p.role !== "percussion" && p.id !== "bass")
@@ -418,11 +467,49 @@ describe("current arrangements", () => {
       expect(score.parts.find(p => p.id === "bass")!.sends ?? []).toEqual([]);
       if (family === "trap-v1") expect(onsets("keys", 0)[0]).toBeGreaterThan(2880);
     } else expect(tail).toBeUndefined();
-    expect(sdk.readback.automationEvents).toBe((drums ? 32 : 22) + (tail?.points.length ?? 0));
+    const ghostPoints = ref.id === "broken-beat-v4" || ref.id === "trap-v3" ? 48 : 0;
+    expect(sdk.readback.automationEvents).toBe((drums ? 32 : 22) + ghostPoints + (tail?.points.length ?? 0));
   }, 30_000);
 
-  it("adapts the new backing to short sections and leaves the requested bass and lead to the producer", () => {
-    const scene = referenceScene(starterReferences[0]!, false), seed = seedNativeDocument("Short pickup");
+  it.each(["broken-beat-v4","trap-v3"] as const)("anchors %s to the backbeat and softens only isolated hats", id => {
+    const score = buildReference(getTemplateReference(id)), ticks = barTicks(score);
+    const kit = materializedNotes(score,"drums"), bass = materializedNotes(score,"bass");
+    const inBar = (i: number) => kit.filter(n => Math.floor(n.startTick / ticks) === i);
+    const levels = score.parts.find(p => p.id === "drums")!.automation[0]!.points;
+    const level = (tick: number) => levels.findLast(p => p.tick <= tick)!.value;
+    for (const bar of [2,3,4,5,6,7,12,13,14,15,16,17]) {
+      const hits = inBar(bar);
+      expect(hits.filter(n => n.pitch === 38).map(n => n.startTick % ticks)).toEqual(id === "trap-v3" ? [1920] : [960,2880]);
+      const soft = hits.filter(n => level(n.startTick) < .6);
+      expect(soft.map(n => n.pitch)).toEqual([42,42]);
+      expect(hits.every(n => n.velocity === 1 && n.startTick % 240 === 0)).toBe(true);
+      for (const kick of hits.filter(n => n.pitch === 36))
+        expect(bass.some(n => n.startTick >= kick.startTick && n.startTick <= kick.startTick + 240)).toBe(true);
+    }
+    if (id === "trap-v3") {
+      const downbeats = [2,3,4,5,6].map(i => bass.find(n => n.startTick >= i * ticks)!.pitch);
+      expect(downbeats).toEqual([31,29,27,26,31]);
+    }
+    // A held minor second between the accompaniment and hook can obscure
+    // both. Keep short passing notes and intentional unisons available.
+    const other = ["lead","answer","sustain"].flatMap(p => materializedNotes(score,p));
+    for (const key of materializedNotes(score,"keys"))
+      expect(other.some(n => Math.abs(n.pitch-key.pitch) === 1 &&
+        Math.min(n.startTick+n.durationTicks,key.startTick+key.durationTicks) - Math.max(n.startTick,key.startTick) > 96)).toBe(false);
+  });
+
+  it.each(["broken-beat-v4","trap-v3"] as const)("keeps %s custom long forms within the lane budget", id => {
+    const scene = referenceScene(getTemplateReference(id), false), seed = seedNativeDocument("Long groove");
+    const sections = [{ id:"loop", name:"Groove", startBar:0, endBar:40 }];
+    const score = applyNativeOperations(seed, sceneOperations({ ...scene, structure:{ bars:40, sections, tempoBpm:114 },
+      starter:{ ...scene.starter, chords:["Em7/B","Am9"], landing:"Cmaj7/E", arc:["pocket"] } }, seed));
+    expect(score.parts.find(p => p.id === "drums")!.automation[0]!.points).toHaveLength(2);
+    expect(materializedNotes(score,"bass")[0]!.pitch % 12).toBe(11);
+    expect(materializedNotes(score,"bass").at(-1)!.pitch % 12).toBe(4);
+  });
+
+  it.each(["french-house-v3","broken-beat-v4","trap-v3"] as const)("adapts %s to short sections and leaves the requested bass and lead to the producer", id => {
+    const scene = referenceScene(getTemplateReference(id), false), seed = seedNativeDocument("Short pickup");
     const sections = ["Open", "Groove", "Break", "Return", "End"].map((name, i) => ({ id: `s${i}`, name, startBar: i, endBar: i + 1 }));
     const score = applyNativeOperations(seed, sceneOperations({ ...scene, structure: { bars: 5, sections, tempoBpm: 127 },
       starter: { ...scene.starter, chords:["Em7","Cmaj7"], landing:"Am", bassLine:"authored", lead:false, pocket:"spare" } }, seed));

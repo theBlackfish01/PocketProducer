@@ -1,5 +1,5 @@
 import { barTicks, materializedNotes, type NativeDocument, type NativeOperation, type NativePart } from "./model.js";
-import type { arrangementTemplates, ArrangementTemplateId } from "./template-catalog.js";
+import type { arrangementTemplates, performanceTemplates, ArrangementTemplateId } from "./template-catalog.js";
 
 // Only the specified editions opt in. A later edition must keep this mix for
 // saved selections and their step replays. Echo steps are sixteenths in 4/4.
@@ -7,7 +7,10 @@ type Mix = {
   keys: number; lead: number; kit?: number; snare?: number; room: number;
   echo?: { steps: number; feedback: number; send: number };
 };
-const mixes: Record<(typeof arrangementTemplates)[number]["id"], Mix> = {
+type MixedEdition = (typeof performanceTemplates | typeof arrangementTemplates)[number]["id"];
+const mixes: Record<MixedEdition, Mix> = {
+  "broken-beat-v4": { keys: .52, lead: .49, kit: .74, snare: .81, room: .09, echo: { steps: 3, feedback: .17, send: .16 } },
+  "trap-v3": { keys: .39, lead: .58, kit: .81, snare: .72, room: .21, echo: { steps: 3, feedback: .25, send: .23 } },
   "french-house-v3": { keys: .43, lead: .63, kit: .68, snare: .64, room: .06, echo: { steps: 3, feedback: .22, send: .21 } },
   "broken-beat-v3": { keys: .41, lead: .66, kit: .52, room: .10, echo: { steps: 2, feedback: .16, send: .13 } },
   "chamber-waltz-v3": { keys: .42, lead: .62, room: .17 },
@@ -27,6 +30,8 @@ export function starterMix(id: ArrangementTemplateId): Mix | undefined {
 // The frequency factor is a ratio. C supports the high melody an octave down,
 // so the second register follows edits to the hook without another MIDI lane.
 const leadVoices: Record<keyof typeof mixes, [wave: number, second: number, ratio: number, body: number, detune: number]> = {
+  "broken-beat-v4": [1, 4, 2, .13, .035],
+  "trap-v3": [1, 1, 2.015, .21, .105],
   "french-house-v3": [4, 5, 2, .23, .064],
   "broken-beat-v3": [4, 1, 3, .21, 0],
   "chamber-waltz-v3": [1, 4, 2, .19, .035],
@@ -48,6 +53,7 @@ export function voiceEnsemble(id: ArrangementTemplateId, bass: NativePart, keys:
   if (!starterMix(id)) return;
   const [wave, second, ratio, body, detune] = leadVoices[id as keyof typeof mixes];
   const dance = id === "french-house-v3" || id === "synthwave-v3";
+  const tine = id === "broken-beat-v3" || id === "broken-beat-v4";
   if (lead) {
     Object.assign(lead.device.parameters, {
       "operatorA.waveformIndex": wave, "operatorA.gain": dance ? .52 : .56,
@@ -59,22 +65,31 @@ export function voiceEnsemble(id: ArrangementTemplateId, bass: NativePart, keys:
     if (id === "french-house-v3") Object.assign(lead.device.parameters, {
       "envelopeMain.attackTimeNormalized": .015, "envelopeMain.sustainFactor": .39
     });
+    if (id === "trap-v3") Object.assign(lead.device.parameters, {
+      "operatorB.gain": .21, "unisonoStereoSpreadFactor": .62, "filter.cutoffFrequencyHz": 2350,
+      "envelopeMain.decayTimeNormalized": .22, "envelopeMain.releaseTimeNormalized": .27
+    });
     lead.pan = .04;
   }
   keys.pan = -.20;
   Object.assign(keys.device.parameters, {
-    "operatorA.waveformIndex": 4, "operatorB.waveformIndex": id === "broken-beat-v3" ? 1 : 5,
-    "operatorB.detuneFactor": id === "broken-beat-v3" ? 2 : 1,
+    "operatorA.waveformIndex": 4, "operatorB.waveformIndex": tine ? 1 : 5,
+    "operatorB.detuneFactor": tine ? 2 : 1,
     "operatorB.modulationFactorA": .12,
     ...(!keys.device.parameters.unisonoCount && !keys.effects.some(f => f.type === "stompboxChorus")
       ? spread(.06, .72) : {})
   });
+  if (id === "trap-v3") Object.assign(keys.device.parameters, {
+    "operatorB.waveformIndex": 1, "operatorB.detuneFactor": 2, "operatorB.gain": .17,
+    "envelopeMain.decayTimeNormalized": .36, "envelopeMain.sustainFactor": .44
+  });
+  if (id === "broken-beat-v4") bass.device.parameters["filter.cutoffFrequencyHz"] = 565;
   if (bass.device.type === "heisenberg") {
     // Keep the fundamental mono. Some upper partials carry the pulse on
     // small speakers, including under the second half of a long 808 slide.
     Object.assign(bass.device.parameters, {
       "operatorB.waveformIndex": dance ? 5 : 4, "operatorB.detuneFactor": 2,
-      "operatorB.gain": dance ? .27 : id === "trap-v2" ? .23 : .16, "operatorB.modulationFactorA": .08
+      "operatorB.gain": dance ? .27 : id === "trap-v3" ? .29 : id === "trap-v2" ? .23 : .16, "operatorB.modulationFactorA": .08
     });
   }
 }
@@ -87,9 +102,9 @@ export function isCharacterEffect(fx: { type: string }) {
 
 // Raise the send on a phrase ending, then leave the return to decay on its
 // own. Read actual lead onsets so a silent foundation gains no empty lanes.
-export function phraseReturns(score: NativeDocument, mix: Mix): NativeOperation[] {
+export function phraseReturns(score: NativeDocument, mix: Pick<Mix, "room" | "echo">, partId = "lead"): NativeOperation[] {
   if (!score.reverbBus || score.delayBus) return [];
-  const notes = materializedNotes(score, "lead");
+  const notes = materializedNotes(score, partId);
   const bar = barTicks(score), echo = mix.echo;
   const busId = echo ? "phrase-echo" : score.reverbBus.id;
   if (echo && busId === score.reverbBus.id) return [];
@@ -115,7 +130,7 @@ export function phraseReturns(score: NativeDocument, mix: Mix): NativeOperation[
   const ops: NativeOperation[] = [];
   if (echo) ops.push(
     { kind: "setDelayBus", bus: { id: busId, name: "Phrase echo", stepCount: echo.steps, stepLengthIndex: 1, feedbackFactor: echo.feedback } },
-    { kind: "setSend", partId: "lead", busId, gain: base });
-  ops.push({ kind: "addAutomation", partId: "lead", automation: { id: "phrase-space", target: `send.${busId}.gain`, points } });
+    { kind: "setSend", partId, busId, gain: base });
+  ops.push({ kind: "addAutomation", partId, automation: { id: "phrase-space", target: `send.${busId}.gain`, points } });
   return ops;
 }

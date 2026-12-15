@@ -4,7 +4,7 @@ import { analyzeNativeSection, barTicks, materializedNotes, type NativeDocument 
 import type { NativePlan } from "./plan.js";
 import { automationValueAt } from "./section.js";
 import { analyzeNativeMusicality, musicalityReviewEvidence } from "./musicality.js";
-import { nameChord, parseChordSymbol } from "./harmony.js";
+import { chordAttacks, nameChord, parseChordSymbol } from "./harmony.js";
 import { matchingLocalRecipe } from "./resources.js";
 
 // A ramp may cross an entire section without a control point inside it. Give
@@ -141,6 +141,7 @@ export function symbolicNativeReview(document: NativeDocument, plan: NativePlan 
           sourceStartSeconds: clip.sourceStartSeconds, sourceDurationSeconds: clip.sourceDurationSeconds, playbackMode: clip.playbackMode ?? "once", gain: clip.gain }));
       return { id: part.id, role: part.role, device: source.device.type, preset: source.device.preset ? { name: source.device.preset.name, hash: source.device.preset.contentHash ?? null } : null,
         newOnsets: part.newOnsets, onsetsPerBar: part.onsetsPerBar, noteRange: part.noteRange, clips: part.sourceRegions.length + part.libraryRegions.length,
+        ...(part.role === "harmony" ? { chordAttackGroups: chordAttacks(onsets, barTicks(document)).length } : {}),
         soundingNotes: part.soundingNotes, clipIntervals: clipIntervals.slice(0, 8), omittedClipIntervals: Math.max(0, clipIntervals.length - 8),
         // Relative rhythm, pitches and velocities distinguish genuine thematic
         // development from identical density/range in every section.
@@ -161,6 +162,7 @@ export function symbolicNativeReview(document: NativeDocument, plan: NativePlan 
   const sameSectionSignatures = sections.length > 1 && new Set(sections.map((section) => canonicalHash(section.parts.map((part) => ({ role: part.role, onsetsPerBar: part.onsetsPerBar, noteRange: part.noteRange, clips: part.clips, onsetPreview: part.onsetPreview.map(([tick, pitch, velocity]) => [Number(tick) / (section.lastBar - section.firstBar), pitch, velocity]), motifIds: part.motifIds }))))).size === 1;
   return { documentHash: canonicalHash(document), title: document.title, tempoBpm: document.tempoBpm, bars: document.bars,
     timing: { meter: document.meter, ticksPerQuarter: document.ppq, ticksPerBar: barTicks(document), sectionBars: "zero-based, lastBar exclusive",
+      ...(document.parts.some(p => p.role === "harmony") ? { chordAttackGroups: "Count chord rhythms by simultaneous or tightly rolled groups. newOnsets counts notes." } : {}),
       noteTuple: "[section-relative startTick, MIDI pitch, velocity, durationTicks]", clipTiming: "clipIntervals are section-relative; negative starts and ends beyond the section indicate crossing clips. Clips need no MIDI onsets. soundingNotes includes notes sustained into this section. Automation alone does not establish note or clip activity. Placement is structural evidence, not proof of heard audio.", previewCoverage: "onsetPreview is only the first eight events; finalOnsets is an overlapping tail, not additional notes. Missing preview events do not imply silence. rhythmWindow describes only its stated interval." },
     soundEvidence, soundWarnings, sections,
     // Sends alone do not describe the shared processing. Keep the actual

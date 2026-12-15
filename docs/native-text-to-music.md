@@ -1,6 +1,20 @@
 # Text-to-native-music construction pass
 
+### Grouping related edits
+
+`compose_native_scene.arrange` accepts one entry per part for up to twelve parts. A scene can define a new pattern, fill several sections with it and shape the sound in the same step. The sound and batch menus accept the same entries via `{kind:"arrangeParts", parts:[...]}`. Use `fill` for complete motif cycles, explicit placements for partial phrases and `notes` for absolute-tick events. A section cannot use both a fill and generated harmony on the same target. An EQ entry adds a parametric insert. New curves use linear interpolation between absolute ticks and normalized values. Use explicit edits to replace existing inserts or curves.
+
+The batch menu also offers `transposeParts` for an explicit set of pitched parts. It shifts free notes and each used motif once, preserving rests, note identities, velocities and placement offsets. Percussion and audio parts cannot be selected. Use local edits for changes limited to a section.
+
+These shortcuts expand to ordinary operations on the pre-step document. The existing 128-operation cap applies after expansion. Lock checks, revision scope, idempotency, review and commit rules still apply. A rejected group saves no partial edits. A committed step with failed optional inspection needs only a read retry.
+
+`inspect_native_score` compares up to six parts across the whole score or up to eight named sections, including held notes. It returns at most 384 note rows across all requested parts and 12 placements per part, with omission counts. It never satisfies final section inspection. Use detailed reads for note IDs, clips, unplaced motifs and exact controls.
+
 ### From composition to review
+
+On a new, unseeded generation's first replacement scene, the producer can retain explicit harmony if a second, unassigned chord instruction would otherwise reject the draft. A single harmony part must contain a simultaneous pair of distinct chord tones in every named section. This is partial evidence only. The tool reports the unused shortcut, points out possible discrepancies and asks for verification. Unsupported harmony and occupied explicit destinations still require correction. For a compact MIDI pattern, a release past its end can be shortened with a notice. Onsets, step kits, later edits and review gates keep their existing checks.
+
+For a new starter arrangement, `supportKeys: true` keeps the keyboard under a featured hook with longer voicings, alternating responses and a sustained break. The optional setting leaves template editions and as-written selections alone. Fresh scenes can use less shared reverb on layered instruments with reverb inserts and raise the send at an exposed melody's phrase endings. These choices become ordinary editable notes and routing.
 
 The per-turn scorecard describes the music already written. A complete piece can proceed directly to the focused review. For a requested developed answer the editor compares the opening and returning phrases. The producer can fix a consequential finding with a scoped edit or explicitly retain a suggestion. A section edit can restore whole repetitions of an existing Beatbox8 groove while preserving the surrounding material. See the [matched generation and recovery experiments](producer-review-experiment-2026-11-27.md).
 
@@ -8,11 +22,13 @@ For a new piece, the interpreter records which instrument the user assigned the 
 
 ### Choosing and hearing a template
 
-New sessions offer nine [arrangements with revised harmony and effects](template-harmony-and-effects-2026-12-12.md) beside the prompt. A saved draft can still audition any of the 15 previous editions it selected, create that exact score or switch to the newer performance. Each edition has its own on-demand stereo MP3, played with reference instruments. The browser loads a single track at a time. Edited projects use the explicit Audiotool copy and listening flow.
+New sessions offer nine [arrangements with revised harmony and effects](template-harmony-and-effects-2026-12-12.md) beside the prompt. A saved draft can still audition any of the 17 previous editions it selected, create that exact score or switch to the newer performance. Each edition has its own on-demand stereo MP3, played with reference instruments. The browser loads a single track at a time. Edited projects use the explicit Audiotool copy and listening flow.
 
 A selection travels with its versioned ID through direction interpretation and job creation. The worker writes that full score as the first recoverable step. With no customization or source it saves the exact arrangement through normal SDK validation, with zero model calls. A custom direction or selected source uses the existing producer and review on the loaded score. A prompt on its own still starts a fresh composition.
 
-The catalog is in `packages/core/src/native/template-catalog.ts`. The hooks and harmonic progressions are authored in `starter-references.ts`, and the current rhythm sections in `starter-performance.ts`. Seven arrangements have a drum part. Counterweight pairs a half-time kit with a sliding 808, leaves the bass out of the break and brings back a bell phrase in the return. The two drumless works change register and pass the tune between instruments. The current editions automate instrument gain so their channel faders remain available for mix edits. The settings in `starter-mix.ts` shape shared reverb and phrase endings. Electronic leads feed a timed delay only where the next note leaves space. The waltz, bossa nova and ambient leads send their phrase endings to the room instead.
+The catalog is in `packages/core/src/native/template-catalog.ts`. The hooks and harmonic progressions are authored in `starter-references.ts`. In `starter-performance.ts`, the rhythm sections of Last Table (`broken-beat-v4`) and Counterweight (`trap-v3`) use [new patterns and voicings](template-rhythm-2026-12-15.md) from `starter-grooves.ts`. The earlier editions keep their original scores and recordings.
+
+Seven arrangements have a drum part. Counterweight pairs a half-time kit with a sliding 808, leaves the bass out of the break and brings back a bell phrase in the return. The two drumless works change register and pass the tune between instruments. The current editions automate instrument gain so their channel faders remain available for mix edits. The settings in `starter-mix.ts` shape shared reverb and phrase endings. Electronic leads feed a timed delay only where the next note leaves space. The waltz, bossa nova and ambient leads send their phrase endings to the room instead.
 
 Run `pnpm eval:template-previews` with FFmpeg on the path (or set `TEMPLATE_FFMPEG` to the binary) to rebuild the nine current recordings. The offline reference instruments follow the written notes, filter and expression curves, pan, automated reverb sends and tempo-synced delay repeats. They approximate selected oscillator shapes, the lower octave and stereo spread. See the [listening comparisons](template-harmony-and-effects-2026-12-12.md) for the limits of that approximation. One constant gain per recording preserves the relative levels of the sections. Each MP3 embeds its score's music hash. Tests check it alongside the editable Nexus structure. A musical change to a published template requires a new version ID.
 
@@ -32,7 +48,7 @@ For a kit with several sounds, a request to keep its kick and snare while editin
 
 New scene motifs can contain repeated model-generated note IDs. The scene builder gives the repeats deterministic IDs while preserving their pitches, durations and onsets. The canonical document still requires unique IDs. A starter already supplies its drums. If the same request adds a second drum pattern to an occupied section, the producer receives a correctable result and can keep the starter groove on retry.
 
-The sound menu includes `edit_native_passage` for thinning a section or landing selected parts in its final bar. Hook answers use the existing motif variation tool. Both preserve ordinary version, part, scope and replay checks. A shared full drum machine or outgoing tie that cannot be edited exactly returns a correctable result.
+The sound menu includes `edit_native_passage` for thinning a section, resting selected MIDI parts throughout it or landing them in its final bar. On harmony parts, thinning and review count overlapping chord tones within 96 ticks of the first note as one attack. Raw note counts remain available. Use `restKitSection` on Beatbox8. The MIDI rest rejects a sustained note crossing either boundary. Hook answers use the existing motif variation tool. All preserve ordinary version, part, scope and replay checks.
 
 November 4: [trace-driven reliability follow-up](trace-reliability-followup-2026-11-04.md) distinguishes recognizable identity from exact preservation, corrects whole-piece revision scope, routes playback questions to unpaid help, checks bounded critic facts, and carries pause diagnostics into explicit continuation. Historical locks, review receipts, budgets and native operation replay remain intact.
 

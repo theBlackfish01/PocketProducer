@@ -13,6 +13,23 @@ For an answering hook use `varyMotifInstance` with `noteEdits` on the reply, kee
 
 Prefer `patterns` with `events: [[startTick, durationTicks, pitch, velocity], ...]` over verbose note objects. Note IDs are deterministic; inspect the committed motif before precise note edits. Build the full form with a few core patterns first, then add remaining roles and develop sections in later scene calls (`replaceSeed: false`). Keep individual responses concise; do not attempt hundreds of verbose notes for the entire finished song in one call. This is incremental construction, not permission to finish with a sketch.
 
+Use `arrange` in a scene to group related edits by part. In the sound and batch menus the same list goes in `{kind:"arrangeParts", parts:[...]}`. This example repeats a previously defined hook and adds a small EQ move and a bass pickup.
+
+```json
+[
+  {"partId":"lead","fill":[{"motifId":"hook","sectionIds":["chorus","return"]}],
+   "eq":[{"id":"presence","hz":2300,"db":1.5,"width":0.5}],
+   "curves":[{"id":"lift","target":"effect.presence.postGainDb","points":[[0,0.5],[30720,0.5625]]}]},
+  {"partId":"bass","notes":[[15120,210,43,0.58]]}
+]
+```
+
+Each fill must fit complete cycles of the motif. For a partial phrase use an explicit placement. Use absolute ticks for extra notes and linear curve points. Values on curves are normalized to 0–1. Add a band or curve only for a musical reason. Inspect existing lanes first and use explicit replacement operations to change them. Keep unrelated changes separate so a mistake only requires retrying one idea.
+
+Use `inspect_native_score` once to compare MIDI events across relevant part IDs and optional section IDs. Check omission counts. Read a specific part or motif for note IDs and use `inspect_editable_sound` for controls. Reuse facts until the score changes.
+
+For a whole key change use one batch operation such as `{"kind":"transposeParts","partIds":["bass","pad","lead"],"semitones":2}`. Pick only pitched parts that should move. This shifts free notes and each placed motif once across the entire arrangement. For a local change use the section or motif tools instead.
+
 All batch/scene/theme/shape tools accept optional `inspect: { sectionIds: [...], soundPartIds: [...] }` (up to three each). Use it to verify a coherent edit without another model round trip. An inspection failure with `committed: true` means the music already changed: retry the read, not the edit with a new key. Replaying an identical step key is idempotent; changed arguments with that key are a conflict. A section-specific request cannot use global sound/routing changes to bypass its scope. Keep existing melody/bass and shared dependencies protected.
 
 The advertised tools stay compact: `compose_native_scene` remains available throughout construction and revision. Later scenes add motifs/placements to existing part IDs without repeating parts or removing the seed. Use `select_native_tools` with `sound` for `configure_native_sound` (patch/mix/effects/automation/shared ambience), `batch` for the complete low-level operation set, `beat-form` for the older beat builder, `library` for connected resources, or `sdk` for raw schema details; `none`/`scene` returns to incremental composition. Scene, sound and batch are alternative menus, not cumulative. Tools remain validated and registered across selection/recovery. Section automation points must include exact section start/end ticks, preserve the end value and any incoming linear boundary value, and use normalized 0–1 values rather than patch Hz/ms/dB. Inspect the existing curve before shaping it.

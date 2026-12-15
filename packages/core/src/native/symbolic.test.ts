@@ -17,6 +17,76 @@ function room(bars = 8, meter = { numerator: 4, denominator: 4 }): NativeDocumen
 }
 
 describe("symbolic construction shortcuts", () => {
+  it("keeps explicit first-scene chords when redundant harmony has no destination", async () => {
+    const seed = seedNativeDocument("Written piano");
+    const scene = {
+      stepKey: "scored", replaceSeed: true,
+      structure: { bars: 4, sections: [{ id: "a", name: "A", startBar: 0, endBar: 2 }, { id: "b", name: "B", startBar: 2, endBar: 4 }] },
+      parts: [{ id: "piano", name: "Piano", role: "harmony", recipe: "lofi-keys" }],
+      patterns: [{ id: "phrase", partId: "piano", name: "Held", lengthTicks: 3840, events: [[0, 3840, 53, .6], [0, 3840, 57, .5], [0, 3840, 60, .5]] }],
+      placements: [{ partId: "piano", placement: { id: "loop", motifId: "phrase", startTick: 0, repeats: 4, transpose: 0 } }],
+      harmony: [{ sectionIds: ["a", "b"], chords: [{ symbol: "F", bars: 1 }] }]
+    };
+    const notices: string[] = [];
+    const ops = sceneOperations(scene, seed, { notices });
+    expect(notices).toEqual([expect.stringContaining("Unassigned harmony was not applied")]);
+    expect(ops).toEqual(sceneOperations({ ...scene, harmony: [] }, seed));
+    const score = applyNativeOperations(seed, ops);
+    expect(materializedNotes(score, "piano")).toHaveLength(12);
+    await validateNativeOffline(score);
+    expect(() => sceneOperations(scene, seed)).toThrow(/comp part/);
+    expect(() => sceneOperations({ stepKey: "later", harmony: scene.harmony }, score, { notices: [] })).toThrow(/comp part/);
+    expect(() => sceneOperations({ ...scene, placements: [{ ...scene.placements[0], placement: { ...scene.placements[0]!.placement, repeats: 1 } }] }, seed, { notices: [] })).toThrow(/comp part/);
+    expect(() => sceneOperations({ ...scene, placements: [] }, seed, { notices: [] })).toThrow(/comp part/);
+    expect(() => sceneOperations({ ...scene, patterns: [{ ...scene.patterns[0], events: [[0, 960, 53, .5]] }] }, seed, { notices: [] })).toThrow(/comp part/);
+    expect(() => sceneOperations({ ...scene, harmony: [{ ...scene.harmony[0], comp: { partId: "piano" } }] }, seed, { notices: [] })).toThrow(/already plays/);
+    expect(() => sceneOperations({ ...scene, harmony: [{ ...scene.harmony[0], chords: [{ symbol: "???", bars: 1 }] }] }, seed, { notices: [] })).toThrow(/chord/);
+    expect(() => sceneOperations({ ...scene, harmony: [{ ...scene.harmony[0], chords: [{ symbol: "G", bars: 1 }] }] }, seed, { notices: [] })).toThrow(/comp part/);
+    const partial: string[] = [];
+    sceneOperations({ ...scene, harmony: [{ ...scene.harmony[0], chords: [{ symbol: "F", bars: 1 }, { symbol: "G", bars: 1 }] }] }, seed, { notices: partial });
+    expect(partial[0]).toContain("Check bars 2, 4");
+  });
+
+  it("bounds a new MIDI pattern's release without admitting late notes or altering kit steps", () => {
+    const seed = seedNativeDocument("End with strings");
+    const scene = (event: number[], recipe = "string-swell") => ({
+      stepKey: "end", replaceSeed: true,
+      parts: [{ id: "line", name: "Line", role: recipe === "dry-step-kit" ? "percussion" : "harmony", recipe }],
+      patterns: [{ id: "ending", partId: "line", name: "Ending", lengthTicks: 3840, events: [event] }],
+      placements: [{ partId: "line", placement: { id: "last", motifId: "ending", startTick: 0, repeats: 1, transpose: 0 } }]
+    });
+    const notices: string[] = [];
+    const spill = scene([2880, 1920, 60, .6]);
+    const doc = applyNativeOperations(seed, sceneOperations(spill, seed, { notices }));
+    expect(materializedNotes(doc, "line")[0]).toMatchObject({ startTick: 2880, durationTicks: 960 });
+    expect(notices).toEqual([expect.stringContaining("Trimmed releases")]);
+    expect(() => applyNativeOperations(seed, sceneOperations(spill, seed))).toThrow(/outside/);
+    expect(() => applyNativeOperations(seed, sceneOperations(scene([3840, 120, 60, .6]), seed, { notices: [] }))).toThrow();
+    expect(() => applyNativeOperations(seed, sceneOperations(scene([3600, 480, 36, 1], "dry-step-kit"), seed, { notices: [] }))).toThrow();
+  });
+
+  it("leaves a dry foreground between phrase ends and avoids stacking another full room on wet inserts", async () => {
+    const seed = seedNativeDocument("A short question");
+    const line = { id: "flute", name: "Flute", role: "lead", device: { type: "heisenberg", parameters: {} },
+      notes: [{ id: "short", startTick: 960, durationTicks: 480, pitch: 72, velocity: .63 }] };
+    const parts = [line, { id: "pad", name: "Pad", role: "texture", recipe: "warm-pad" }];
+    const scene = { stepKey: "question", replaceSeed: true, space: "room", parts };
+    const first = applyNativeOperations(seed, sceneOperations(scene, seed, { notices: [] }));
+    const [flute, pad] = first.parts;
+    expect(flute?.sends?.[0]?.gain).toBe(.08);
+    expect(flute?.automation[0]?.target).toBe("send.shared-room.gain");
+    expect(flute?.automation[0]?.points.map(p => p.value)).toEqual([.08, .08, expect.closeTo(.23, 8), expect.closeTo(.23, 8), .08]);
+    expect(pad?.sends?.[0]?.gain).toBeCloseTo(.065);
+    expect(pad?.effects.some(fx => fx.type === "stompboxReverb")).toBe(true);
+    await validateNativeOffline(first);
+    const old = applyNativeOperations(seed, sceneOperations(scene, seed));
+    expect(old.parts[0]!.automation).toEqual([]);
+    expect(old.parts[1]!.sends?.[0]?.gain).toBe(.26);
+    const unbroken = { ...scene, parts: [{ ...line, notes: [{ ...line.notes[0], durationTicks: 14400 }] }] };
+    const sustained = applyNativeOperations(seed, sceneOperations(unbroken, seed, { notices: [] }));
+    expect(sustained.parts[0]!.automation).toEqual([]);
+  });
+
   it("builds recipe parts with their device and full effect chain", () => {
     const doc = room();
     const keys = doc.parts.find((part) => part.id === "keys")!;

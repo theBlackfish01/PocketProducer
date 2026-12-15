@@ -7,10 +7,10 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { barTicks, materializedNotes, nativeMusicHash, type NativeDocument } from "@pocket/core";
 import { buildReference, starterReferences } from "@pocket/core/test-support";
-import { starterFamilyId, type StarterFamilyId } from "@pocket/core/templates";
+import { starterFamilyId, type ArrangementTemplateId, type StarterFamilyId } from "@pocket/core/templates";
 
 const rate = 32_000, tau = Math.PI * 2;
-type Voice = "round" | "octave" | "bow" | "pad" | "tine" | "bell" | "pluck" | "reed" | "lead" | "ribbon" | "stab";
+type Voice = "round" | "octave" | "bow" | "pad" | "tine" | "bell" | "pluck" | "reed" | "lead" | "ribbon" | "stab" | "muted";
 const voices: Record<StarterFamilyId, [Voice | "808", Voice, Voice, Voice]> = {
   "trap-v1": ["808", "stab", "bell", "pluck"],
   "two-step-v1": ["round", "stab", "pluck", "tine"],
@@ -24,6 +24,7 @@ const voices: Record<StarterFamilyId, [Voice | "808", Voice, Voice, Voice]> = {
 };
 // Attack, decay, sustain and release, in seconds and linear amplitude.
 const envelope: Record<Voice, [number, number, number, number]> = {
+  muted: [.012, .32, .44, .19],
   round: [.007, .19, .44, .08], octave: [.007, .14, .47, .06], bow: [.17, .34, .76, .27],
   pad: [.22, .40, .74, .54], tine: [.005, .48, .22, .29], bell: [.006,.62,.12,.59], pluck: [.005, .24, .18, .19],
   reed: [.04, .23, .71, .18], lead: [.019, .17, .62, .18], ribbon: [.006, .095, .39, .11], stab: [.006, .115, .19, .15]
@@ -54,8 +55,8 @@ function oscillator(shape: number, hz: number) {
 }
 
 function pitched(track: Float32Array, side: Float32Array | undefined, start: number, held: number, pitch: number,
-    level: number, voice: Voice, patch: Record<string, number>) {
-  const [attack, decay, sustain, release] = envelope[voice];
+    level: number, voice: Voice, patch: Record<string, number>, shortBell: boolean) {
+  const [attack, decay, sustain, release] = shortBell ? [.004, .21, .08, .22] as const : envelope[voice];
 
   const hz = 440 * 2 ** ((pitch - 69) / 12);
   const body = (t: number) => Math.min(t / attack, 1) * (sustain + (1 - sustain) * Math.exp(-Math.max(0, t - attack) / decay));
@@ -154,7 +155,8 @@ function chorusTap(track: Float32Array, index: number) {
   return track[i]! + (index - i) * (track[i + 1]! - track[i]!);
 }
 
-function mix(score: NativeDocument, id: StarterFamilyId) {
+function mix(score: NativeDocument, edition: ArrangementTemplateId) {
+  const id = starterFamilyId(edition);
   const secondsPerTick = 60 / (score.tempoBpm * score.ppq);
   const frames = Math.ceil((score.bars * barTicks(score) * secondsPerTick + (score.reverbBus?.id === "shared-hall" ? 3.1 : 1.7)) * rate);
   const stereo = new Float32Array(frames * 2);
@@ -162,7 +164,8 @@ function mix(score: NativeDocument, id: StarterFamilyId) {
   const echo = score.delayBus ? new Float32Array(frames) : null;
   for (const part of score.parts) {
     const track = new Float32Array(frames);
-    const [bass, keys, lead, answer] = voices[id];
+    const [bass, keyboard, lead, answer] = voices[id];
+    const keys = edition === "trap-v3" ? "muted" : keyboard;
     const patch = part.device.parameters;
     const side = (patch.unisonoCount ?? 1) > 1 ? new Float32Array(frames) : undefined;
     const voice = part.id === "bass" ? bass : part.id === "keys" ? keys : part.id === "lead" ? lead
@@ -174,7 +177,8 @@ function mix(score: NativeDocument, id: StarterFamilyId) {
       const start = Math.round(note.startTick * secondsPerTick * rate);
       if (part.role === "percussion") drum(track, start, note.pitch, id, part.device.parameters);
       else pitched(track, side, start, note.durationTicks * secondsPerTick, note.pitch,
-        note.velocity ** 1.4 * (part.id === "keys" ? .49 : part.id === "lead" ? .64 : .76), voice, patch);
+        note.velocity ** 1.4 * (part.id === "keys" ? .49 : part.id === "lead" ? .64 : .76), voice, patch,
+        edition === "trap-v3" && part.id === "lead");
     }
     const pan = (part.pan + 1) * Math.PI / 4;
     const left = Math.cos(pan), right = Math.sin(pan);
@@ -261,7 +265,7 @@ const requested = process.argv[2];
 const references = requested ? starterReferences.filter(ref => ref.id === requested) : starterReferences;
 if (requested && !references.length) throw new Error("Unknown current template: " + requested);
 for (const ref of references) {
-  const score = buildReference(ref), pcm = mix(score, starterFamilyId(ref.id));
+  const score = buildReference(ref), pcm = mix(score, ref.id);
   const destination = resolve(directory, ref.id + ".mp3");
   const tempFile = resolve(directory, "." + ref.id + "-" + randomUUID() + ".mp3");
   try {

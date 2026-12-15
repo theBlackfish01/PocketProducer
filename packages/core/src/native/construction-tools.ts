@@ -8,23 +8,16 @@ import { compileDrumGroove, drumGrooveBody } from "./groove-tools.js";
 import { grooveCatalog } from "./grooves.js";
 import { arrangeStarter, starterSchema } from "./starters.js";
 import { phraseReturns, starterMix } from "./starter-mix.js";
+import { arrangement, arrangeParts, compileArrangement, compileTransposition, noteRows, transposeParts } from "./arrangement-tools.js";
 
 const stepKey = z.string().regex(/^[a-z0-9-]{1,96}$/);
 const id = nativeDocumentSchema.shape.parts.element.shape.id;
 const motifSchema = nativeDocumentSchema.shape.motifs.element;
-const noteFields = motifSchema.shape.notes.element.shape;
 // Compact wire representation only: canonical music still has stable note IDs
 // and exact validated values. No rhythmic/pitch choices are inferred.
 const compactPattern = motifSchema.omit({ notes: true }).extend({
   feel: nativeFeelSchema.optional().describe("Swing/humanize when built; MIDI parts only, not Beatbox8"),
-  // Homogeneous array schema works across provider tool dialects; canonical
-  // field validation still checks each positional value before any mutation.
-  events: z.array(z.array(z.number()).length(4).superRefine((row, ctx) => {
-    [noteFields.startTick, noteFields.durationTicks, noteFields.pitch, noteFields.velocity].forEach((field, i) => {
-      const checked = field.safeParse(row[i]);
-      if (!checked.success) ctx.addIssue({ code: "custom", path: [i], message: checked.error.issues[0]!.message });
-    });
-  })).min(1).max(256)
+  events: noteRows
 });
 export const inspectionScope = z.object({ sectionIds: z.array(id).max(3).default([]), soundPartIds: z.array(id).max(3).default([]) });
 
@@ -80,9 +73,8 @@ function cycleNotes(hits: ReturnType<typeof feelHits>, cycleTicks: number, start
 }
 
 /** Expand a chord progression into explicit chord and bass notes for each section. */
-export function compileChordProgression(raw: ChordProgression, document: NativeDocument, sectionFeels?: ReadonlyMap<string, NativeFeel | undefined>): NativeOperation[] {
+export function compileChordProgression(raw: ChordProgression, document: NativeDocument, sectionFeels?: ReadonlyMap<string, NativeFeel | undefined>, firstScene?: { written: NativeDocument; notices: string[] }): NativeOperation[] {
   const progression = chordProgressionBody.extend({ kind: z.literal("chordProgression").optional() }).parse(raw);
-  if (!progression.comp && !progression.bass) throw invalid("A chord progression needs a comp part, a bass part or both", "Add comp: { partId } and/or bass: { partId }");
   const grid = gridOf(document), scale = progression.key ? scaleOf(progression.key) : undefined;
   const cycleBars = progression.chords.reduce((sum, chord) => sum + chord.bars, 0);
   if (!Number.isInteger(cycleBars) || cycleBars > 16) throw invalid(`The chord lengths add up to ${cycleBars} bars`, "Make the chord lengths add up to a whole number of bars, at most 16");
@@ -96,7 +88,11 @@ export function compileChordProgression(raw: ChordProgression, document: NativeD
     const part = midiPart(document, partId), notes = materializedNotes(document, partId);
     for (const section of sections) {
       const start = section.startBar * grid.barTicks, end = section.endBar * grid.barTicks;
-      if (notes.some((note) => note.startTick < end && note.startTick + note.durationTicks > start)) throw invalid(`${part.name} already plays in ${section.name}; a chord progression writes new notes there`, "For a new instrument, write the chords first. In the next scene omit parts, reference its existing id and place the melody in a clear register. For existing music choose an empty passage.");
+      if (notes.some((note) => note.startTick < end && note.startTick + note.durationTicks > start)) {
+        const target = progression.comp?.partId === partId ? "comp" : "bass";
+        throw invalid(`${part.name} already plays in ${section.name}; a chord progression writes new notes there`,
+          `Keep the written notes and omit ${target} for ${partId} in ${section.id}. Keep any other target. Remove harmony entries with neither target. To layer a melody, write the chords first and place the melody in a later scene.`);
+      }
     }
   };
   const ops: unknown[] = [];
@@ -108,6 +104,36 @@ export function compileChordProgression(raw: ChordProgression, document: NativeD
   const last = sections.at(-1)!, lastStart = last.startBar * grid.barTicks, lastEnd = last.endBar * grid.barTicks, endingBars = progression.ending?.bars ?? 0;
   const endingStart = lastEnd - Math.round(endingBars * grid.barTicks);
   if (endingStart < lastStart) throw invalid(`The ending lasts ${endingBars} bars but ${last.name} has only ${last.endBar - last.startBar}`, "Shorten ending.bars to fit the last listed section");
+  if (!progression.comp && !progression.bass) {
+    // A first draft sometimes describes chords it has already scored by hand.
+    // Only resolve a redundant, unaddressed shortcut against explicit voicings.
+    // Never infer a destination, claim a chord match or count a previous shortcut.
+    const cycle = spansFor(chords.map(() => []));
+    const checkBars = new Set<number>();
+    const scored = firstScene?.written.parts.find(part => {
+      if (part.role !== "harmony" || part.device.type === "audio" || part.device.type === "beatbox8") return false;
+      checkBars.clear();
+      const attacks = Map.groupBy(materializedNotes(firstScene.written, part.id), n => n.startTick);
+      return sections.every(s => {
+        const start = s.startBar * grid.barTicks;
+        let supported = false;
+        for (const [tick, notes] of attacks) {
+          if (tick < start || tick >= s.endBar * grid.barTicks || notes.length < 2) continue;
+          const pitches = new Set(notes.map(n => n.pitch % 12));
+          if (pitches.size < 2) continue;
+          const pos = (tick - start) % cycleTicks;
+          const chord = s === last && tick >= endingStart && finalChord ? finalChord : cycle.find(c => pos < c.endTick)!.chord;
+          if (chord.tones.filter(t => pitches.has((chord.root + t.interval) % 12)).length >= 2) supported = true;
+          else checkBars.add(1 + Math.floor(tick / grid.barTicks));
+        }
+        return supported;
+      });
+    });
+    if (!firstScene || !scored) throw invalid("A chord progression needs a comp part, a bass part or both", "Add comp:{partId} or bass:{partId} on silent parts. Omit harmony entirely for hand-written chords.");
+    const focus = checkBars.size ? ` Check bars ${[...checkBars].slice(0, 4).join(", ")} for possible mismatches.` : "";
+    firstScene.notices.push(`Kept written ${scored.id} in ${progression.sectionIds.join(", ")}. Unassigned harmony was not applied.${focus} Verify the chords and ending before finishing.`);
+    return [];
+  }
   // The chord sounding just before the ending leads into it (the cycle's last chord when the ending fills the section).
   const beforeEnding = endingStart > lastStart ? (endingStart - 1 - lastStart) % cycleTicks : cycleTicks - 1;
   const lead = offsets.filter((offset) => Math.round(offset * grid.barTicks) <= beforeEnding).length - 1;
@@ -198,16 +224,29 @@ export function compileToolOperations(operations: ReadonlyArray<unknown>, docume
   const result: NativeOperation[] = [];
   for (const raw of operations) {
     const kind = raw && typeof raw === "object" && "kind" in raw ? raw.kind : null;
-    if (kind !== "chordProgression" && kind !== "applyRecipe") { result.push(nativeOperationSchema.parse(raw)); continue; }
+    if (kind !== "chordProgression" && kind !== "applyRecipe" && kind !== "arrangeParts" && kind !== "transposeParts") { result.push(nativeOperationSchema.parse(raw)); continue; }
     const projected = result.length ? applyNativeOperations(document, result) : document;
-    result.push(...(kind === "chordProgression" ? compileChordProgression(chordProgressionSchema.parse(raw), projected) : compileRecipe(applyRecipeSchema.parse(raw), projected)));
+    if (kind === "arrangeParts") result.push(...compileArrangement(projected, arrangeParts.parse(raw).parts));
+    else if (kind === "transposeParts") result.push(...compileTransposition(projected, transposeParts.parse(raw)));
+    else if (kind === "chordProgression") result.push(...compileChordProgression(chordProgressionSchema.parse(raw), projected));
+    else result.push(...compileRecipe(applyRecipeSchema.parse(raw), projected));
   }
   if (result.length > 128) throw invalid(`This edit expands to ${result.length} operations (limit 128)`, "Split it into two steps with different step keys");
   return result;
 }
 
-export const nativeBatchSchema = z.object({ stepKey, operations: z.array(z.discriminatedUnion("kind", [...nativeOperationSchema.options, chordProgressionSchema, applyRecipeSchema])).min(1).max(128), inspect: inspectionScope.optional() });
 type OperationSchema = typeof nativeOperationSchema.options[number];
+const batchSchema = (operations: readonly OperationSchema[]) => z.object({
+  stepKey, operations: z.array(z.discriminatedUnion("kind", [
+    arrangeParts, transposeParts, chordProgressionSchema, applyRecipeSchema, ...operations
+  ])).min(1).max(128), inspect: inspectionScope.optional()
+});
+export const nativeBatchSchema = batchSchema(nativeOperationSchema.options);
+// Source-region operations have no possible target without an owned recording.
+// Keep library samples available, including for jobs started from text alone.
+export const batchWithoutSources = batchSchema(nativeOperationSchema.options.filter(
+  op => !["placeSource", "replaceSource", "removeSource"].includes(op.shape.kind.value)
+));
 const operation = <K extends NativeOperation["kind"]>(kind: K) => nativeOperationSchema.options.find((option) => option.shape.kind.value === kind)! as Extract<OperationSchema, { shape: { kind: z.ZodLiteral<K> } }>;
 
 // All placements use canonical ticks. An explicitly selected first-scene
@@ -232,12 +271,20 @@ export const nativeSceneSchema = z.object({
   motifs: z.array(nativeDocumentSchema.shape.motifs.element).max(24).default([]).describe("Root familyId omitted or own id. Derived motifs reference parent and its family."),
   patterns: z.array(compactPattern).max(24).default([]).describe("[startTick,durationTicks,pitch,velocity]. Root familyId omitted or own id. Derived patterns reference parent and its family."),
   placements: z.array(z.object({ partId: id, placement: nativeDocumentSchema.shape.parts.element.shape.placements.unwrap().element })).max(48).default([]),
+  arrange: arrangement.optional(),
   harmony: z.array(chordProgressionBody.extend({
     feel: z.union([nativeFeelSchema, z.literal("groove")]).optional().describe("groove follows same-scene drums; for earlier drums specify swing/grid or omit for straight")
-  })).max(6).default([]).describe("Voice silent parts. For solo keys add melody to the same part next scene without redeclaring it."),
+  })).max(6).default([]).describe("Requires comp:{partId} or bass:{partId} on silent parts. Never fill or write notes on that part in those sections."),
   grooves: z.array(drumGrooveBody).max(4).default([]).describe("Kit grooves with section fills."),
   space: z.enum(["room", "hall"]).optional().describe("Shared reverb by role."),
   inspect: inspectionScope.optional()
+});
+
+// No owned recording to place. Keep accepting older empty arrays but reject
+// attempted placements here instead of stripping an unadvertised field.
+export const sceneWithoutSources = nativeSceneSchema.extend({
+  parts: z.array(scenePart.extend({ sourceRegions: z.array(z.strictObject({})).max(0).optional() })).max(12).default([])
+    .describe(nativeSceneSchema.shape.parts.description!)
 });
 
 // Only explicit scene-level follow requests consult the drums. Old requests and
@@ -273,8 +320,11 @@ function distinctSceneNoteIds(motif: z.infer<typeof motifSchema>) {
 }
 /** Scene arguments as operations. `document` is the current draft: it supplies
  * the meter for feel and the starting point for harmony and recipe checks. */
-export function sceneOperations(raw: unknown, document?: NativeDocument): NativeOperation[] {
+export function sceneOperations(raw: unknown, document?: NativeDocument, firstDraft?: { notices: string[] }): NativeOperation[] {
   let args = nativeSceneSchema.parse(raw);
+  const fresh = firstDraft && (args.replaceSeed || args.starter) && document?.parts.length === 1 && document.parts[0]!.id === "starting-voice";
+  const notices = fresh && !args.starter ? firstDraft.notices : undefined;
+  const authored = new Set(args.parts.map(p => p.id));
   args.motifs = args.motifs.map(distinctSceneNoteIds);
   if (args.starter) {
     if (!document || document.parts.length !== 1 || document.parts[0]?.id !== "starting-voice" ||
@@ -313,7 +363,17 @@ export function sceneOperations(raw: unknown, document?: NativeDocument): Native
   const motifs = [...args.motifs, ...args.patterns.map(({ events, feel, ...pattern }) => {
     if (feel && feelChangesMaterial(feel) && ["beatbox8", "audio"].includes(deviceOf(pattern.partId) ?? "")) throw invalid(`Pattern ${pattern.id} is on a Beatbox8/audio part, which cannot swing or vary velocity`, "Use an inspected Gakki drum kit for a groove with feel, or omit feel");
     return { ...pattern, notes: events.map(([startTick, durationTicks, pitch, velocity], i) => {
-      if (!feel || !feelChangesMaterial(feel)) return { id: `n-${canonicalHash([pattern.id, i]).slice(0, 24)}`, startTick, durationTicks, pitch, velocity };
+      if (!feel || !feelChangesMaterial(feel)) {
+        // Match the swung phrase's release boundary. Never move an invalid onset
+        // into range, change a kit step or quietly rewrite a saved phrase.
+        if (notices && startTick! < pattern.lengthTicks && startTick! + durationTicks! > pattern.lengthTicks &&
+            ["gakki", "heisenberg", "pulverisateur"].includes(deviceOf(pattern.partId) ?? "")) {
+          durationTicks = pattern.lengthTicks - startTick!;
+          const note = `Trimmed releases at the end of ${pattern.id}. Check the phrase boundary.`;
+          if (!notices.includes(note)) notices.push(note);
+        }
+        return { id: `n-${canonicalHash([pattern.id, i]).slice(0, 24)}`, startTick, durationTicks, pitch, velocity };
+      }
       const felt = feelFor(startTick!, velocity!, feel, grid, [pattern.id, i]);
       const moved = Math.max(0, Math.min(pattern.lengthTicks - 1, startTick! + felt.offset));
       return { id: `n-${canonicalHash([pattern.id, i]).slice(0, 24)}`, startTick: moved, durationTicks: Math.max(1, Math.min(durationTicks!, pattern.lengthTicks - moved)), pitch, velocity: felt.velocity };
@@ -321,12 +381,14 @@ export function sceneOperations(raw: unknown, document?: NativeDocument): Native
   })];
   ops.push(...parts.map((part) => ({ kind: "addPart", part })), ...motifs.map((motif) => ({ kind: "defineMotif", motif })), ...args.placements.map((item) => ({ kind: "placeMotif", ...item })));
   const base = z.array(nativeOperationSchema).parse(ops);
-  if (!args.harmony.length && !args.grooves.length && !args.space) return z.array(nativeOperationSchema).min(1).max(128).parse(base);
-  if (!document) throw invalid("Harmony, grooves and space in a scene need the current draft", "Retry the scene");
+  if (!args.arrange && !args.harmony.length && !args.grooves.length && !args.space) return z.array(nativeOperationSchema).min(1).max(128).parse(base);
+  if (!document) throw invalid("Arrangement, harmony, grooves and space in a scene need the current draft", "Retry the scene");
   // Shortcuts compile in order against the draft as each one leaves it.
   let projected = base.length ? applyNativeOperations(document, base) : document;
+  const firstScene = notices ? { written: projected, notices } : undefined;
   const extra: NativeOperation[] = [];
   const add = (compiled: NativeOperation[]) => { if (!compiled.length) return; extra.push(...compiled); projected = applyNativeOperations(projected, compiled); };
+  if (args.arrange) add(compileArrangement(projected, args.arrange));
   const feels = args.harmony.some(progression => progression.feel === "groove") ? grooveFeels(args.grooves, projected) : undefined;
   for (const { feel, ...progression } of args.harmony) {
     if (feel === "groove") for (const sectionId of progression.sectionIds) {
@@ -339,20 +401,35 @@ export function sceneOperations(raw: unknown, document?: NativeDocument): Native
         throw invalid("The drum groove in " + section.name + " was written earlier", "Set harmony feel to explicit swing and grid, or omit feel for straight timing.");
     }
     add(feel === "groove"
-      ? compileChordProgression(progression, projected, feels)
-      : compileChordProgression({ ...progression, feel }, projected));
+      ? compileChordProgression(progression, projected, feels, firstScene)
+      : compileChordProgression({ ...progression, feel }, projected, undefined, firstScene));
   }
   for (const groove of args.grooves) add(compileDrumGroove(groove, projected));
   if (args.space) {
     const bus = projected.reverbBus ?? spaces[args.space];
     const mix = args.starter?.lead && starterMix(args.starter.id);
-    // A protected part keeps its mix: it gets no send, and the rest of the scene still applies.
+    // Keep the foreground distinct from the room. Only shape auto-sends on
+    // newly written parts. Leave existing routing and edition mixes alone.
+    const dry = (p: NativeDocument["parts"][number]) => !p.effects.some(fx => fx.type === "stompboxReverb" && fx.parameters.mix !== 0);
+    const targets = projected.parts.filter(p => (sendByRole[p.role] ?? 0) > 0 && !projected.protectedPartIds.includes(p.id) &&
+      !p.sends?.some(send => send.busId === bus.id));
+    const melodies = targets.filter(p => authored.has(p.id) && (p.role === "lead" || p.role === "melody"));
+    // A lone chord instrument over a kit can keep the original room. Reduce
+    // stacked tails when multiple foreground/support voices share that space.
+    const layered = fresh && targets.filter(p => p.role !== "percussion" && p.role !== "bass").length > 1;
+    const solo = fresh && !mix && melodies.length === 1 && dry(melodies[0]!) && !melodies[0]!.automation.length &&
+      melodies[0]!.device.type !== "audio" && melodies[0]!.device.type !== "beatbox8" ? melodies[0] : undefined;
+    const room = args.space === "room" ? .08 : .10;
+    const sendLevel = (part: NativeDocument["parts"][number]) => {
+      if (mix && part.id === "lead") return mix.room;
+      if (part === solo) return room;
+      const base = sendByRole[part.role]!;
+      return layered && authored.has(part.id) && !dry(part) ? base * .25 : base;
+    };
     add(z.array(nativeOperationSchema).parse([...(projected.reverbBus ? [] : [{ kind: "setReverbBus", bus }]),
-      ...projected.parts.filter((part) => (sendByRole[part.role] ?? 0) > 0 && !projected.protectedPartIds.includes(part.id) && !(part.sends ?? []).some((send) => send.busId === bus.id)).map((part) => ({ kind: "setSend", partId: part.id, busId: bus.id, gain: mix && part.id === "lead" ? mix.room : sendByRole[part.role] }))]));
-    if (mix) {
-      const returns = phraseReturns(projected, mix);
-      if (base.length + extra.length + returns.length <= 128) add(returns);
-    }
+      ...targets.map(part => ({ kind: "setSend", partId: part.id, busId: bus.id, gain: sendLevel(part) }))]));
+    const returns = mix ? phraseReturns(projected, mix) : solo ? phraseReturns(projected, { room }, solo.id) : [];
+    if (base.length + extra.length + returns.length <= 128) add(returns);
   }
   if (!base.length && !extra.length) throw invalid("This scene changes nothing: the shared space and its sends are already in place", "Continue with the next musical change");
   if (base.length + extra.length > 128) throw invalid(`This scene expands to ${base.length + extra.length} operations (limit 128)`, "Move some harmony, grooves or parts into a second scene with another step key");
@@ -369,7 +446,7 @@ export const sectionSoundSchema = z.object({ stepKey,
 // merely to change a patch or connect ambience. These are the exact canonical
 // operations, not a parallel permissive implementation.
 export const soundBatchSchema = z.object({ stepKey,
-  operations: z.array(z.union([operation("setDevice"), operation("setMix"), operation("addEffect"), operation("replaceEffect"), operation("addAutomation"), operation("replaceAutomation"), operation("setReverbBus"), operation("setDelayBus"), operation("setSend"), operation("upsertGroup"), operation("routePart"), applyRecipeSchema])).min(1).max(32), inspect: inspectionScope.optional() });
+  operations: z.array(z.union([operation("setDevice"), operation("setMix"), operation("addEffect"), operation("replaceEffect"), operation("addAutomation"), operation("replaceAutomation"), operation("setReverbBus"), operation("setDelayBus"), operation("setSend"), operation("upsertGroup"), operation("routePart"), applyRecipeSchema, arrangeParts])).min(1).max(32), inspect: inspectionScope.optional() });
 
 export const soundInspectionSchema = z.object({ partId: z.string(), query: z.string().max(120).default(""), offset: z.number().int().min(0).default(0) });
 export function inspectEditableSound(document: NativeDocument, partId: string, query = "", offset = 0) {
@@ -387,7 +464,7 @@ export function inspectEditableSound(document: NativeDocument, partId: string, q
   return { documentHash: canonicalHash(document), partId, protected: document.protectedPartIds.includes(partId),
     device: { type: part.device.type, preset: part.device.preset ?? null, controls: available.slice(offset, offset + 12), totalControls: available.length, nextOffset: offset + 12 < available.length ? offset + 12 : null, query },
     effects: [...part.effects, ...(part.parallel?.effects ?? [])].map((effect) => ({ id: effect.id, type: effect.type, controls: controls(effect.type, effect.parameters, `effect.${effect.id}.`, automatableEffectFields) })),
-    mix: { gain: part.gain, pan: part.pan, groupId: part.groupId ?? null, sends: part.sends ?? [] },
+    mix: { gain: part.gain, pan: part.pan, automationTargets: ["gain", "pan"], groupId: part.groupId ?? null, sends: part.sends ?? [] },
     automation: part.automation,
     noteContract: part.device.type === "beatbox8" ? { lanes: { kick: 36, snare: 38, closedHat: 42, openHat: 46 }, gridTicks: 240, durationTicks: 240, velocity: 1, maxPatterns: 5 } : { timing: "integer ticks, 960 per quarter note", pitch: "MIDI 0–127", velocity: [0.01, 1] },
     editExample: { kind: "setDevice", partId, device: part.device },

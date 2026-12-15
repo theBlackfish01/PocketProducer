@@ -3,10 +3,12 @@ import { canonicalHash } from "../domain/hash.js";
 import { NativeCorrectableError } from "./errors.js";
 import { applyNativeOperations, barTicks, materializedNotes, type NativeDocument, type NativeNote, type NativeOperation, type NativePart } from "./model.js";
 import type { NativeReview } from "./critique.js";
+import { chordAttacks } from "./harmony.js";
 
 const id = z.string().min(1).max(64);
 export const passageEdit = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("thin"), partIds: z.array(id).min(1).max(12) }),
+  z.object({ kind: z.literal("rest"), partIds: z.array(id).min(1).max(12) }),
   z.object({ kind: z.literal("land"), voices: z.array(z.object({ partId: id, pitches: z.array(z.int().min(0).max(127)).max(8) })).min(1).max(12) }),
   z.object({ kind: z.literal("reuseKitPattern"), partId: id, motifId: id, offsetBars: z.int().min(0).max(255).default(0), repeats: z.int().min(1).max(64) }),
   z.object({ kind: z.literal("restKitSection"), partId: id })
@@ -59,21 +61,16 @@ function splitPlacements(doc: NativeDocument, part: NativePart, start: number, e
   return { kept, affected };
 }
 
-function thinner(notes: NativeNote[], start: number, bar: number) {
-  const onsets = new Map<number, Set<number>>();
-  for (const n of notes) {
-    const index = Math.floor((n.startTick - start) / bar);
-    const ticks = onsets.get(index) ?? new Set<number>();
-    ticks.add(n.startTick);
-    onsets.set(index, ticks);
+function thinner(notes: NativeNote[], bar: number, end: number, harmony: boolean) {
+  const attacks = harmony ? chordAttacks(notes, bar) : [...Map.groupBy(notes, n => n.startTick).values()];
+  const bars = Map.groupBy(attacks, group => Math.floor(group[0]!.startTick / bar));
+  const remove = new Set<NativeNote>();
+  for (const groups of bars.values()) {
+    const last = groups.at(-1)!;
+    if (groups.length > 1 && last.every(n => n.startTick + n.durationTicks <= end))
+      last.forEach(n => remove.add(n));
   }
-  const remove = new Set<number>();
-  for (const ticks of onsets.values()) {
-    const ordered = [...ticks].sort((a, b) => a - b);
-    // Remove the turnaround attack, retaining the first attack and whole voicings.
-    if (ordered.length > 1) remove.add(ordered.at(-1)!);
-  }
-  return notes.filter(n => !remove.has(n.startTick));
+  return notes.filter(n => !remove.has(n));
 }
 
 function thinKit(doc: NativeDocument, part: NativePart, affected: Placement[], start: number, end: number): NativeOperation[] {
@@ -161,6 +158,7 @@ export function editPassage(doc: NativeDocument, sectionId: string, edit: z.infe
     if (new Set(voice.pitches).size !== voice.pitches.length) throw bad("Landing pitches must be distinct.");
     const { kept, affected } = splitPlacements(doc, part, start, end);
     if (part.device.type === "beatbox8") {
+      if (edit.kind === "rest") throw bad("Use restKitSection for a Beatbox8 part.");
       if (edit.kind === "thin") ops.push(...thinKit(doc, part, affected, start, end));
       else if (voice.pitches.length || affected.some(p => p.startTick < start || placementEnd(p) > end))
         throw bad("For a step kit use an empty landing and a complete repetition boundary.");
@@ -170,11 +168,16 @@ export function editPassage(doc: NativeDocument, sectionId: string, edit: z.infe
     }
     const notes = materializedNotes({ ...doc, parts: [{ ...part, placements: affected }] }, part.id);
     const inside = notes.filter(n => n.startTick >= start && n.startTick < end);
+    if (edit.kind === "rest") {
+      if (notes.some(n => n.startTick < start && n.startTick + n.durationTicks > start ||
+          n.startTick < end && n.startTick + n.durationTicks > end)) throw bad("A note sustains across this section boundary. Keep it or split the tie first.");
+      if (!inside.length) continue;
+    }
     if (edit.kind === "land" && !inside.length && !voice.pitches.length && !affected.length
       && !notes.some(n => n.startTick < start && n.startTick + n.durationTicks > start)) continue;
     const retained = edit.kind === "thin" ? new Set(part.role === "percussion"
       ? inside.filter(n => n.pitch !== 46 && !(n.pitch === 42 && n.startTick % 960 === 0))
-      : thinner(inside, start, bar)) : undefined;
+      : thinner(inside, bar, end, part.role === "harmony")) : undefined;
     const replacement = retained ? inside.filter(n => retained.has(n) || n.startTick + n.durationTicks > end) : voice.pitches.map(pitch => ({
       id: "land-" + canonicalHash([sectionId, part.id, pitch]).slice(0, 24), pitch, startTick: start, durationTicks: bar - 1, velocity: inside[0]?.velocity ?? .66
     }));

@@ -121,7 +121,7 @@ export function TemplatePicker({ selected, onChange, disabled }: {
         {selected ? <>
           <span key={selected.id} className="template-art" data-cover={starterFamilyId(selected.id)} aria-hidden="true" />
           <span>{selected.title}
-            <small id={detailsId}>{"previousId" in selected ? selected.style : editionName(selected)} · <span>{selected.bpm} BPM · {selected.bars} bars</span></small>
+            <small id={detailsId}>{arrangementTemplates.some(t => t.id === selected.id) ? selected.style : editionName(selected)} · <span>{selected.bpm} BPM · {selected.bars} bars</span></small>
           </span>
         </> : <>
           <span className="template-stack" aria-hidden="true">

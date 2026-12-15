@@ -2,7 +2,7 @@ import { sceneOperations } from "./construction-tools.js";
 import { applyNativeOperations } from "./model.js";
 import { seedNativeDocument } from "./seed.js";
 import type { Starter } from "./starters.js";
-import { arrangementTemplates, newArrangementTemplates, revisedArrangementTemplates, type OriginalFamilyId } from "./template-catalog.js";
+import { archivedArrangementTemplates, arrangementTemplates, newArrangementTemplates, performanceTemplates, revisedArrangementTemplates, type OriginalFamilyId } from "./template-catalog.js";
 import { readNativeRecipe } from "./resources.js";
 import { isCharacterEffect, starterMix } from "./starter-mix.js";
 
@@ -275,12 +275,12 @@ const newReferences = [
     ]
   }
 ] satisfies Reference[];
-export const previousStarterReferences = [...revisedReferences, ...newReferences];
+const earlyReferences = [...revisedReferences, ...newReferences];
 
 // One harmony per bar. A twelve-bar rotation puts the returning motif back on
 // its home chord after the four-bar break in the twenty-bar arrangements.
 // The final downbeat is always the reference's landing, outside the loop.
-const progressions: Record<(typeof arrangementTemplates)[number]["id"], string[]> = {
+const progressions: Record<(typeof performanceTemplates)[number]["id"], string[]> = {
   "french-house-v3": ["Dm9","G9","Dm7","G9/F", "Dm9","G9","Fmaj7","Am7", "Dm9","G9","Bbmaj7","A7sus4"],
   "broken-beat-v3": ["Eb6/9","Cm9","Fm9","Bb9", "Ebmaj7/G","Cm9","Fm9","Bb7", "Abmaj7","Gm7","Fm9","Bb7"],
   "chamber-waltz-v3": ["Amadd9","Fmaj7","Am","Dm9", "Am","Fmaj7","Cmaj7","E7", "Am","Fmaj7","Dm9","E7"],
@@ -293,7 +293,7 @@ const progressions: Record<(typeof arrangementTemplates)[number]["id"], string[]
 };
 // These phrases belong to the written arrangements only. A free composition
 // using the backing with other chords must never inherit fixed pitches.
-const transitions: Record<(typeof arrangementTemplates)[number]["id"], Pick<Reference, "statements" | "sustain"> & { intent: string }> = {
+const transitions: Record<(typeof performanceTemplates)[number]["id"], Pick<Reference, "statements" | "sustain"> & { intent: string }> = {
   "french-house-v3": {
     intent: "The kick drops away. Keep the clipped chords dancing under a string line and pass the pickup back to the pluck.",
     sustain: { name: "Disco strings", recipe: "string-swell", gain: .34 },
@@ -433,13 +433,108 @@ function balanceReprise(phrase: Statement): Statement {
   }) };
 }
 
-export const starterReferences = arrangementTemplates.map(template => {
-  const prior = previousStarterReferences.find(item => item.id === template.previousId)!;
+const performanceReferences = performanceTemplates.map(template => {
+  const prior = earlyReferences.find(item => item.id === template.previousId)!;
   const { statements, sustain, intent } = transitions[template.id];
   const sections = prior.sections.map(([name, bars, energy, text]): Reference["sections"][number] =>
     [name, bars, energy, energy === "break" ? intent : text]);
   return { ...prior, id: template.id, chords: progressions[template.id], sections,
     statements: [...prior.statements, ...statements].map(balanceReprise), ...(sustain ? { sustain } : {}) };
+});
+
+// The new themes leave the turnaround to the rhythm section. No inherited
+// placements here: the earlier melodies were written over different bass notes.
+const lastTable: Reference<"broken-beat-v4"> = {
+  id: "broken-beat-v4", title: "Last Table", bpm: 86, beats: 4,
+  direction: "After-hours broken beat in E-flat. Lay the keys just behind a steady backbeat. Let the bass finish the tune between the short bell phrases.",
+  chords: ["Ebmaj9","Abmaj7","Fm9","Bb13", "Ebmaj9","Cm9","Fm9","Bb13", "Abmaj7","Gm7","Fm9","Bb7sus4"],
+  landing: "Eb6/9",
+  sections: [
+    ["Chairs up", 2, "open", "Roll out the keys, then let the tine pick out the tune."],
+    ["Back booth", 6, "pocket", "Keep the snare on two and four. Let the bass follow the uneven kicks."],
+    ["Streetlight", 4, "break", "Let the reply take the tune. Hold the suspension through the pickup."],
+    ["One more", 6, "lift", "Bring back the groove with a brass line under the bell."],
+    ["Lights out", 2, "close", "Leave the last E-flat sixth/ninth to ring without the kit."]
+  ],
+  countervoice: { name: "Left-hand reply", recipe: "soft-lead" },
+  sustain: { name: "Muted brass", recipe: "warm-pad", gain: .27 },
+  statements: [
+    { id: "tine", name: "Behind the two", bars: 2, at: [0,4,12],
+      events: [[.57,.25,70,.57],[.84,.19,72,.47],[1.13,.77,74,.72],[2.59,.39,70,.59],[3.31,.53,67,.69],
+        [4.58,.79,75,.60],[5.58,.27,72,.50],[5.84,.67,70,.66]] },
+    { id: "booth", parent: "tine", name: "Answer on the nine", bars: 2, at: [2,14],
+      events: [[.58,.21,72,.65],[.86,.18,75,.51],[1.13,.73,77,.71],[2.6,.48,75,.62],[3.33,.49,72,.69],
+        [4.1,.85,70,.62],[5.59,.17,65,.52],[5.86,.89,67,.67]] },
+    { id: "turn", parent: "tine", name: "Leave the fourth beat", bars: 2, at: [6],
+      events: [[.6,.23,72,.63],[.87,.22,75,.52],[1.14,1.17,77,.73],[2.82,.42,72,.54],[4.11,1.12,74,.65],[5.63,.55,72,.52]] },
+    { id: "whisper", part: "answer", name: "In the open beat", bars: 2, at: [0,4,12,16],
+      events: [[6.83,.28,65,.52],[7.14,.26,60,.49],[7.57,.29,58,.43]] },
+    { id: "street", part: "answer", parent: "whisper", name: "A slower turn", bars: 4, at: [8],
+      events: [[.53,.41,70,.50],[1.1,1.44,72,.57],[3.29,.48,70,.51],[4.1,1.23,74,.54],[5.58,.27,70,.43],
+        [6.05,1.62,67,.53],[8.52,.28,72,.48],[8.85,.51,70,.53],[9.58,.88,65,.54],[11.14,.37,60,.47],[12.05,2.42,63,.51]] },
+    { id: "window", parent: "tine", name: "Over the suspension", bars: 2, at: [10],
+      events: [[2.6,.76,72,.50],[4.55,1.24,70,.61],[6.14,.68,68,.53]] },
+    { id: "horns", part: "sustain", name: "Walk down beneath the bell", bars: 4, at: [12],
+      events: [[.06,3.21,60,.61],[4.12,2.39,58,.56],[8.1,3.16,56,.63],[12.13,2.68,53,.58]] },
+    { id: "last-call", parent: "tine", name: "Up to the ninth", bars: 2, at: [16],
+      events: [[.56,.22,70,.62],[.83,.2,72,.55],[1.14,.79,74,.73],[2.56,.23,75,.64],[2.85,.86,77,.73],
+        [4.09,.48,75,.62],[4.6,.46,72,.57],[5.55,.94,70,.69]] },
+    { id: "home", parent: "tine", name: "Last chord", bars: 2, at: [18],
+      events: [[.58,.68,72,.54],[1.62,.21,68,.51],[1.89,1.15,65,.56],[4.08,2.67,67,.57]] }
+  ]
+};
+
+const counterweight: Reference<"trap-v3"> = {
+  id: "trap-v3", title: "Counterweight", bpm: 144, beats: 4,
+  direction: "Half-time trap in G minor. Leave space around a short low bell. Walk the sub down under the hook and let it slide up twice. Suspend the last chord before the drums return.",
+  chords: ["Gm7","Ebmaj7","Gm7","Bb/F", "Ebmaj7","D7","Gm7","Bb/F", "Cm7","Ebmaj7","D7sus4","D7"],
+  landing: "Gm",
+  sections: [
+    ["Still air", 2, "open", "Hang the first bell in the clear, then bring in the muted keys."],
+    ["Drop", 6, "pocket", "Hold the snare on three. Drop the 808 a step at a time under the hook."],
+    ["Suspended", 4, "break", "Leave out the 808. Carry the suspension down to the leading tone before the pickup."],
+    ["Counterweight", 6, "lift", "Double the hats and let the pluck answer the higher bell."],
+    ["Settle", 2, "close", "Follow the last bass descent home to G and let the drums fall away."]
+  ],
+  countervoice: { name: "Low reply", recipe: "pluck-arp" },
+  sustain: { name: "Distant choir", recipe: "warm-pad", gain: .31 },
+  statements: [
+    { id: "weight", name: "Fall to the one", bars: 2, at: [0,2,6,12],
+      events: [[0,.39,74,.73],[.5,.16,74,.29],[.75,.17,74,.50],[1,.34,70,.66],[1.5,.32,69,.54],
+        [2.25,.16,74,.31],[2.75,.65,67,.76],[3.51,.16,67,.34],[4.5,.39,74,.51],[4.97,.62,70,.63],
+        [5.75,.16,70,.38],[6.25,.16,74,.33],[7.25,.32,72,.55]] },
+    { id: "catch", parent: "weight", name: "Catch the leading tone", bars: 2, at: [4],
+      events: [[0,.62,74,.74],[.75,.16,74,.46],[1,.45,70,.66],[1.52,1.17,67,.63],[3.5,.27,63,.52],
+        [4,.86,62,.61],[5.5,.24,69,.51],[6.75,.88,66,.65]] },
+    { id: "shadow", part: "sustain", name: "Common tone", bars: 2, at: [0,2,6,12,14],
+      events: [[3.14,3.63,77,.41]] },
+    { id: "suspension", part: "sustain", name: "Resolve G to F sharp", bars: 4, at: [8],
+      events: [[.13,7.32,55,.53],[8,7.45,57,.47],[8.04,3.86,55,.62],[12.04,3.48,54,.61]] },
+    { id: "reply", part: "answer", name: "Under the bell", bars: 2, at: [12,14,16],
+      events: [[2.09,.19,62,.56],[2.33,.2,58,.46],[3.66,.18,62,.43],[6.54,.27,62,.53],[6.98,.19,60,.44]] },
+    { id: "flicker", parent: "reply", part: "answer", name: "Low pluck alone", bars: 4, at: [8],
+      events: [[.01,.63,67,.60],[.75,.18,67,.40],[1,.34,70,.55],[1.5,.36,67,.52],[2.75,.86,60,.61],
+        [4.5,.4,70,.55],[5.02,1.05,67,.58],[7.21,.37,63,.51],[8,.52,62,.64],[8.75,.16,62,.43],
+        [9.02,.39,60,.52],[9.5,.33,62,.58],[10.76,1.04,67,.54],[12.05,1.58,66,.61],[14.52,.38,62,.49]] },
+    { id: "air", parent: "weight", name: "Through the pause", bars: 2, at: [9],
+      events: [[1.75,1.99,70,.52],[4.5,2.57,69,.57]] },
+    { id: "high-wire", parent: "weight", name: "Higher answer", bars: 2, at: [14],
+      events: [[0,.63,74,.74],[.75,.15,74,.51],[1,.34,77,.61],[1.49,.36,79,.68],[2.75,.92,74,.71],
+        [4.48,.32,70,.56],[5,1.28,72,.65],[7.28,.29,70,.52]] },
+    { id: "rung", parent: "weight", name: "Down the steps", bars: 2, at: [16],
+      events: [[0,.56,74,.72],[.75,.18,75,.59],[1,.36,74,.61],[1.51,.35,70,.56],[2.75,.89,67,.63],
+        [4,.65,69,.59],[4.77,.19,72,.51],[5,.9,66,.63],[7.51,.27,69,.48]] },
+    { id: "ground", parent: "weight", name: "Land on G", bars: 2, at: [18],
+      events: [[0,.59,74,.63],[.75,.17,74,.42],[1,.35,70,.55],[1.5,1.43,69,.51],[4,2.6,67,.61]] }
+  ]
+};
+
+export const previousStarterReferences = [...earlyReferences, ...performanceReferences.filter(r =>
+  archivedArrangementTemplates.some(template => template.id === r.id))];
+export const starterReferences = arrangementTemplates.map(template => {
+  if (template.id === "broken-beat-v4") return lastTable;
+  if (template.id === "trap-v3") return counterweight;
+  return performanceReferences.find(r => r.id === template.id)!;
 });
 
 // Keep the answer in the same room as the other players. Its echo is already

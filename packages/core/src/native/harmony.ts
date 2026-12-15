@@ -8,6 +8,21 @@ import { canonicalHash } from "../domain/hash.js";
 
 export const pitchClassNames = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"] as const;
 const letters: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+// Group a tight roll by its first note, never by chaining short gaps into a
+// whole phrase. Separate repeated pitches, non-overlapping notes and new bars.
+export function chordAttacks<T extends { startTick: number; durationTicks: number; pitch: number }>(notes: T[], bar: number) {
+  const groups: T[][] = [];
+  for (const note of [...notes].sort((a, b) => a.startTick - b.startTick)) {
+    const group = groups.at(-1), first = group?.[0];
+    if (group && first && Math.floor(first.startTick / bar) === Math.floor(note.startTick / bar) &&
+        (first.startTick === note.startTick || (note.startTick - first.startTick <= 96 &&
+          group.every(n => n.pitch !== note.pitch && n.startTick + n.durationTicks > note.startTick)))) {
+      group.push(note);
+    } else groups.push([note]);
+  }
+  return groups;
+}
 export const pitchName = (pitch: number) => `${pitchClassNames[((pitch % 12) + 12) % 12]}${Math.floor(pitch / 12) - 1}`;
 
 /** "C", "F#", "Bb" → pitch class; null when unreadable. */

@@ -187,7 +187,12 @@ test("the phone library recovers from an unavailable preview and leaves the prom
   await expect(draft).toHaveValue("Add a small answering phrase.");
 });
 
-for (const [templateId, edition] of [["chamber-waltz-v1", "original edition"], ["chamber-waltz-v2", "earlier edition"]] as const)
+for (const [templateId, edition, title, current] of [
+  ["chamber-waltz-v1", "original edition", "The Paper Observatory", "chamber-waltz-v3"],
+  ["chamber-waltz-v2", "earlier edition", "The Paper Observatory", "chamber-waltz-v3"],
+  ["broken-beat-v3", "earlier edition", "Last Table", "broken-beat-v4"],
+  ["trap-v2", "earlier edition", "Counterweight", "trap-v3"]
+] as const)
 test(`a draft keeps its ${templateId} recording until a new edition is selected`, async ({ page }) => {
   await page.goto("/");
   await page.locator(".session-rail").getByRole("button", { name: "New session" }).click();
@@ -197,15 +202,18 @@ test(`a draft keeps its ${templateId} recording until a new edition is selected`
   const key = `pocket-producer:native-draft:${projectId}`;
   await page.evaluate(({ key, templateId }) => localStorage.setItem(key, JSON.stringify({ direction: "Keep the ending soft.", headId: null, templateId })), { key, templateId });
   await page.reload();
-  const chosen = page.getByRole("button", { name: "The Paper Observatory", exact: true });
+  const chosen = page.getByRole("button", { name: title, exact: true });
   await expect(chosen).toHaveAccessibleDescription(new RegExp(edition, "i"));
   await chosen.click();
   const dialog = page.getByRole("dialog", { name: "Arrangement templates" });
-  await dialog.getByRole("button", { name: `Play The Paper Observatory (${edition})`, exact: true }).click();
+  await dialog.getByRole("button", { name: `Play ${title} (${edition})`, exact: true }).click();
   await expect(dialog.locator("audio")).toHaveAttribute("src", `/templates/${templateId}.mp3`);
-  await expect(dialog.getByRole("slider", { name: `Seek in The Paper Observatory (${edition})`, exact: true })).toBeEnabled();
-  await dialog.getByRole("button", { name: "Use The Paper Observatory", exact: true }).click();
-  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).templateId, key)).toBe("chamber-waltz-v3");
+  await expect(dialog.getByRole("slider", { name: `Seek in ${title} (${edition})`, exact: true })).toBeEnabled();
+  await dialog.getByRole("button", { name: `Play ${title}`, exact: true }).click();
+  await expect(dialog.locator("audio")).toHaveAttribute("src", `/templates/${current}.mp3`);
+  await expect(dialog.getByRole("slider", { name: `Seek in ${title}`, exact: true })).toBeEnabled();
+  await dialog.getByRole("button", { name: `Use ${title}`, exact: true }).click();
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key)!).templateId, key)).toBe(current);
   await expect(page.getByRole("textbox", { name: "Describe your arrangement" })).toHaveValue("Keep the ending soft.");
 });
 

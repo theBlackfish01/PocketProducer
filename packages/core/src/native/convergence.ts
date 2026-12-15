@@ -6,7 +6,7 @@ import { boundOpenAiRequest, type InputCalibration } from "../agent/runtime.js";
 import { coded, hasErrorCode } from "../errors.js";
 
 export type { ReadEvidence } from "../db/checkpoint-evidence.js";
-const musicalReads = new Set(["inspect_native_workspace", "inspect_native_part", "inspect_native_motif", "inspect_native_section", "inspect_editable_sound"]);
+const musicalReads = new Set(["inspect_native_workspace", "inspect_native_part", "inspect_native_motif", "inspect_native_section", "inspect_native_score", "inspect_editable_sound"]);
 
 // Read facts, never model reasoning. Kept only for the exact current document
 // and reconstructed from completed read calls, not across unverified writes.

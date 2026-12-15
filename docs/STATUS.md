@@ -1,5 +1,23 @@
 # Live implementation status
 
+## Rhythm sections — December 15, 2026, local
+
+New drafts use Last Table `broken-beat-v4` and Counterweight `trap-v3` with new rhythm sections, harmony, hooks and stereo previews. The library still offers nine choices and can reopen 17 previous editions. See [the writing and listening notes](template-rhythm-2026-12-15.md) and the local comparison in `.local/reviews/foundations-2026-12-15/listen.html`. No migration, deployment, paid generation or live Studio copy in this pass.
+
+`pnpm check` passed with 427 tests. `pnpm test:integration` passed 229 tests during development. After the final pickup adjustment, all 64 finishing and recovery tests and all nine Chromium template-picker tests passed. `pnpm eval:starters` validated the nine scores and their nine starter variants offline. The matched comparison player passed desktop and phone-sized Chromium checks. PostgreSQL was stopped and the fixture ports were clear. Studio timbre and real-device listening still need verification.
+
+## Compound arrangement tools — December 15, 2026, local
+
+Scene, sound and batch tools can group motif fills, free notes, mix, EQ and curves by part. Batch also supports transposing selected whole parts. `inspect_native_score` provides a compact MIDI comparison without counting as final inspection. Menus omit inapplicable operations so text-only edits retain room for review context. See [construction behavior](native-text-to-music.md). No migration, new provider path or deployment.
+
+The final `pnpm check` passed with 418 tests and `pnpm test:integration` passed all 225. Offline replay reproduced 322 note rows in one read and shifted 588 events in four parts while preserving timing, identity and velocity. Two real local Luna generations saved during development. One used grouped EQs and curves. The matched duet took one more model call than the earlier run. A live revision stopped at brief interpretation with an unresolved provider charge before editing. No retry was dispatched. The pan correction and whole-part transposition were verified in replay. Overall latency and audible improvement remain unproven. See the private notes and replay script in `.local/reviews/quality-2026-12-14/compound-tools.md`. Reconcile the outstanding QA hold before further paid comparisons.
+
+## First-draft recovery and accompaniment work — December 2026, local
+
+Local changes on top of `22e548e` add first-scene recovery notices, a smaller first step after repeated inspections, whole-chord thinning, a scoped MIDI rest, optional supporting keys and selective room sends. See [construction behavior](native-text-to-music.md). No deployment, database migration, template edition or preview replacement. Existing scores remain unchanged.
+
+Two of three rejected scene submissions from one stalled job now produce 32-bar drafts in replay. The occupied destination still requires correction. Offline Nexus checks used fixture preset data. Eight synthetic briefs saved through the local worker with real Luna during development. The final `pnpm check` passed with 412 tests and the integration suite passed all 224. The listening comparison and private report are in `.local/reviews/quality-2026-12-14/`. Compare the isolated chord break in Studio on a future authorized copy. The reference mix still exposes overly busy percussion in a requested pickup and inconsistent balance between pads and leads.
+
 ## Listening release and session restore — 2026-12-13
 
 Railway deployed `4864d8f` from main. The live welcome note, picker, seeking, switching, filters and selection across reload worked in desktop and phone-sized browser checks. All nine new and 15 older MP3s matched the local files and served byte ranges. The internal QA account saved Counterweight from the unchanged template (20 bars, five sections, six parts), inspected the returning hook and reloaded Version 1. No paid request or Studio copy. Previews use reference instruments.

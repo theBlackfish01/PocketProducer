@@ -34,7 +34,7 @@ function performance<const Id extends string>(source: (typeof previousArrangemen
   return { ...source, id, previousId: source.id, description }
 }
 
-export const arrangementTemplates = [
+export const performanceTemplates = [
   performance(revisedArrangementTemplates[0], "french-house-v3", "A clipped disco hook, an octave bass and a suspended turnaround before the kick returns."),
   performance(revisedArrangementTemplates[1], "broken-beat-v3", "Late electric keys slip under a falling bell. A second voice finishes the phrase."),
   performance(revisedArrangementTemplates[2], "chamber-waltz-v3", "A glass melody climbs above the strings. The viola answers as the harmony settles."),
@@ -45,7 +45,15 @@ export const arrangementTemplates = [
   performance(newArrangementTemplates[1], "dub-v2", "Offbeat organ, one-drop drums and a reed call that leaves echoes in the gaps."),
   performance(newArrangementTemplates[2], "trap-v2", "A bell rings out alone. Muted keys answer, then a sliding 808 carries the return."),
 ] as const
-export const archivedArrangementTemplates = [...originalArrangementTemplates, ...previousArrangementTemplates]
+export const arrangementTemplates = performanceTemplates.map(template => {
+  if (template.id === "broken-beat-v3") return { ...template, previousId: template.id, id: "broken-beat-v4" as const,
+    description: "A loose kick against a steady backbeat. Warm electric keys and a low brass reply trade places." }
+  if (template.id === "trap-v2") return { ...template, previousId: template.id, id: "trap-v3" as const,
+    description: "A low bell over a descending 808. A suspended chord hangs until the drums come back." }
+  return template
+})
+export const archivedArrangementTemplates = [...originalArrangementTemplates, ...previousArrangementTemplates,
+  ...performanceTemplates.filter(t => t.id === "broken-beat-v3" || t.id === "trap-v2")]
 const editions = [...arrangementTemplates, ...archivedArrangementTemplates]
 export const arrangementTemplateIds = editions.map(template => template.id)
 export type ArrangementTemplate = (typeof editions)[number]
