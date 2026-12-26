@@ -5,7 +5,7 @@ import { subBass } from "./template-sub-bass.js";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import { barTicks, materializedNotes, nativeMusicHash, type NativeDocument } from "@pocket/core";
+import { nativePresetRecipes, barTicks, materializedNotes, nativeMusicHash, type NativeDocument } from "@pocket/core";
 import { buildReference, starterReferences } from "@pocket/core/test-support";
 import { starterFamilyId, type ArrangementTemplateId, type StarterFamilyId } from "@pocket/core/templates";
 
@@ -99,7 +99,7 @@ function pitched(track: Float32Array, side: Float32Array | undefined, start: num
 
 function drum(track: Float32Array, start: number, pitch: number, style: StarterFamilyId, controls: Record<string, number>) {
   const rim = style === "bossa-nova-v1";
-  const level = 1.04 * (pitch === 36 ? controls["bassdrum.gain"] ?? 1 : pitch === 38 ? controls["snaredrum.gain"] ?? 1 : 1);
+  const level = 1.04 * (pitch === 36 ? controls["bassdrum.gain"] ?? 1 : pitch === 38 ? controls["snaredrum.gain"] ?? 1 : controls[pitch === 46 ? "openHihat.gain" : "closedHihat.gain"] ?? 1);
   const kickHz = 39 + 23 * (controls["bassdrum.tone"] ?? .45);
   const kickDecay = 22 - 20 * (controls["bassdrum.decay"] ?? .4);
   const snareTone = controls["snaredrum.tone"] ?? .5, snappy = controls["snaredrum.snappy"] ?? .55;
@@ -164,7 +164,12 @@ function mix(score: NativeDocument, edition: ArrangementTemplateId) {
   const echo = score.delayBus ? new Float32Array(frames) : null;
   for (const part of score.parts) {
     const track = new Float32Array(frames);
-    const [bass, keyboard, lead, answer] = voices[id];
+    const studio: Partial<Record<ArrangementTemplateId, typeof voices[StarterFamilyId]>> = {
+      "soul-v1": ["round", "tine", "reed", "lead"], "drill-v1": ["808", "tine", "bell", "tine"],
+      "liquid-v1": ["round", "pad", "lead", "pluck"], "afro-v1": ["octave", "stab", "pluck", "pluck"],
+      "score-v1": ["bow", "bow", "lead", "pluck"]
+    };
+    const [bass, keyboard, lead, answer] = studio[edition] ?? voices[id];
     const keys = edition === "trap-v3" ? "muted" : keyboard;
     const patch = part.device.parameters;
     const side = (patch.unisonoCount ?? 1) > 1 ? new Float32Array(frames) : undefined;
@@ -259,13 +264,44 @@ function mix(score: NativeDocument, edition: ArrangementTemplateId) {
   return stereo;
 }
 
-const directory = resolve("apps/web/public/templates");
-await mkdir(directory, { recursive: true });
+// Short, approximate patch studies using the same offline synth as the template previews.
+// These are build assets only. A submitted score is never rendered on the server.
+function study(recipe: typeof nativePresetRecipes[number]) {
+  const track = new Float32Array(rate * 4), patch: Record<string, number> = recipe.device.parameters;
+  if (recipe.role === "drums") {
+    for (const cell of [0, 3, 4, 6, 8, 10, 12, 14, 15, 16, 20, 22, 24]) {
+      drum(track, Math.round(cell * .125 * rate), cell % 8 === 4 ? 38 : [0, 6, 10, 16, 22].includes(cell) ? 36 : cell === 14 ? 46 : 42, "broken-beat-v1", patch);
+    }
+  } else {
+    const voice: Voice = recipe.role === "bass" ? "round" : recipe.role === "texture" ? "pluck"
+      : recipe.role === "harmony" ? (patch["envelopeMain.attackTimeNormalized"]! > .2 ? "pad" : "tine")
+      : recipe.id.includes("bell") ? "bell" : "lead";
+    const events = recipe.role === "harmony" ? [[0,1.2,55,62,65,70],[1.5,1.45,58,62,65,69]]
+      : recipe.role === "bass" ? [[0,.6,31],[.75,.24,43],[1.125,.29,38],[1.5,.48,34],[2.25,.7,36]]
+      : [[0,.36,67],[.5,.44,70],[1.25,.2,74],[1.5,.6,77],[2.5,.53,74]];
+    for (const [at, length, ...pitches] of events) for (const midi of pitches)
+      pitched(track, undefined, Math.round(at! * rate), length!, midi, .5, voice, patch, false);
+  }
+  const stereo = new Float32Array(track.length * 2);
+  let filtered = 0;
+  const coefficient = 1 - Math.exp(-tau * (patch["filter.cutoffFrequencyHz"] ?? 12000) / rate);
+  for (let i = 0; i < track.length; i++) {
+    filtered += (track[i]! - filtered) * coefficient;
+    stereo[i*2] = stereo[i*2+1] = filtered * Math.min(1,(track.length-i)/4800);
+  }
+  return stereo;
+}
+
 const requested = process.argv[2];
-const references = requested ? starterReferences.filter(ref => ref.id === requested) : starterReferences;
+const directory = resolve("apps/web/public", requested === "sounds" ? "sounds" : "templates");
+await mkdir(directory, { recursive: true });
+const references = requested === "sounds" ? nativePresetRecipes.map(recipe => ({ id: recipe.id, title: recipe.name, recipe }))
+  : requested === "studio" ? starterReferences.slice(-5)
+  : requested ? starterReferences.filter(ref => ref.id === requested) : starterReferences;
 if (requested && !references.length) throw new Error("Unknown current template: " + requested);
 for (const ref of references) {
-  const score = buildReference(ref), pcm = mix(score, ref.id);
+  const score = "recipe" in ref ? null : buildReference(ref);
+  const pcm = "recipe" in ref ? study(ref.recipe) : mix(score!, ref.id);
   const destination = resolve(directory, ref.id + ".mp3");
   const tempFile = resolve(directory, "." + ref.id + "-" + randomUUID() + ".mp3");
   try {
@@ -279,7 +315,7 @@ for (const ref of references) {
     const encoded = spawnSync(ffmpeg, [
       "-v", "error", "-y", ...raw,
       "-af", "volume=" + gainDb.toFixed(3) + "dB", "-ar", "44100", "-codec:a", "libmp3lame", "-q:a", "4",
-      "-metadata", "title=" + ref.title, "-metadata", "comment=Pocket Producer reference " + nativeMusicHash(score), tempFile
+      "-metadata", "title=" + ref.title, "-metadata", "comment=Pocket Producer reference " + (score ? nativeMusicHash(score) : ref.id), tempFile
     ], { input, encoding: "utf8" });
     if (encoded.error || encoded.status !== 0) throw new Error(encoded.error?.message ?? encoded.stderr);
     await rename(tempFile, destination);

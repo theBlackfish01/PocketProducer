@@ -47,7 +47,7 @@ export const gmDrumKits = ["standard-kit", "room-kit", "power-kit", "electronic-
 /** A short palette of GM instrument slugs to offer by name; the catalog has 128. */
 export const gmInstrumentPalette = ["acoustic-piano", "electronic-piano-1", "vibraphone", "marimba", "celesta", "nylon-guitar", "clean-guitar", "overdriven-guitar", "acoustic-bass", "fingered-bass", "picked-bass", "fretless-bass", "string-ensemble", "pizzicato-strings", "harp", "choir-aahs", "flute", "muted-trumpet", "tenor-sax", "jazz-organ"] as const;
 export const NATIVE_RECIPE_VERSION = "local-palette-v3";
-export const nativePresetRecipes = [
+const foundationRecipes = [
   { id: "soft-glass", styles: ["ambient", "lo-fi", "cinematic"], name: "Soft glass", character: "Rounded sustained keys with a long attack", role: "harmony", provenance: "Pocket Producer original parameter recipe; unheard", device: { type: "heisenberg", parameters: { "operatorA.gain": 0.5, "operatorB.gain": 0.16, "operatorB.modulationFactorA": 0.18, "filter.cutoffFrequencyHz": 1700, "envelopeMain.attackTimeNormalized": 0.34, "envelopeMain.sustainFactor": 0.72 } }, effects: [{ type: "stompboxReverb", parameters: { roomSizeFactor: 0.58, mix: 0.23 } }] },
   { id: "low-hollow", styles: ["ambient", "lo-fi", "downtempo"], name: "Low hollow", character: "Restrained low pluck with a soft edge; each note fades within half a second", role: "bass", provenance: "Pocket Producer original parameter recipe; unheard", device: { type: "pulverisateur", parameters: { "filter.cutoffFrequencyHz": 640, "filter.resonance": 0.38 } }, effects: [{ type: "stompboxCompressor", parameters: { thresholdDb: -12, ratio: 0.4 } }] },
   { id: "short-echo", styles: ["pop", "synth", "downtempo"], name: "Short echo", character: "Dry phrase with a restrained rhythmic reply", role: "lead", provenance: "Pocket Producer original parameter recipe; unheard", device: { type: "heisenberg", parameters: { "filter.cutoffFrequencyHz": 3200, "envelopeMain.sustainFactor": 0.42 } }, effects: [{ type: "stompboxDelay", parameters: { feedbackFactor: 0.22, mix: 0.18, stepCount: 2 } }] },
@@ -73,7 +73,50 @@ export const nativePresetRecipes = [
     effects: [{ type: "stompboxTube", parameters: { drive: 1.8, tone: -1, postGain: .78 } }] }
 ] as const;
 
-const recipeGuidance: Record<(typeof nativePresetRecipes)[number]["id"], { register: string; articulation: string; usefulMotion: string; failureMode: string }> = {
+// Keep every existing patch stable. Each variation inherits a compatible
+// instrument, effects and playing guidance, with its own voicing and envelope.
+type BasePatch = (typeof foundationRecipes)[number];
+function variation<const Id extends string>(base: BasePatch["id"], id: Id, name: string, character: string,
+  styles: string[], settings: Record<string, number>) {
+  const patch = foundationRecipes.find(r => r.id === base)!;
+  return { ...patch, id, name, character, styles, base,
+    device: { type: patch.device.type, parameters: { ...patch.device.parameters, ...settings } } };
+}
+function tone(hz: number, wave: number, ratio: number, modulation: number, attack: number, decay: number, sustain: number, release: number) {
+  return { "filter.cutoffFrequencyHz": hz, "operatorA.waveformIndex": wave, "operatorB.detuneFactor": ratio,
+    "operatorB.modulationFactorA": modulation, "envelopeMain.attackTimeNormalized": attack,
+    "envelopeMain.decayTimeNormalized": decay, "envelopeMain.sustainFactor": sustain, "envelopeMain.releaseTimeNormalized": release };
+}
+type SoundRecipe = {
+  id: string; name: string; character: string; styles: readonly string[]; base?: BasePatch["id"];
+  role: BasePatch["role"]; provenance: string;
+  device: { type: BasePatch["device"]["type"]; parameters: Record<string, number> };
+  effects: ReadonlyArray<{ type: NativePart["effects"][number]["type"]; parameters: Record<string, number> }>;
+};
+export const nativePresetRecipes: readonly SoundRecipe[] = [...foundationRecipes,
+  variation("lofi-keys", "smoke-tines", "Smoked tines", "Soft electric piano with a woody bite", ["neo-soul","r&b"], tone(1860,1,3,.21,.02,.51,.35,.25)),
+  variation("lofi-keys", "worn-tape", "Tape keys", "Rolled-off triangle keys with a lingering tail", ["lo-fi","chill"], tone(1270,4,2,.08,.09,.46,.52,.42)),
+  variation("house-stab", "clav-cut", "Clav cut", "A bright, percussive chord with a short release", ["funk","disco"], tone(5100,4,3,.47,0,.12,.08,.09)),
+  variation("house-stab", "hollow-organ", "Hollow organ", "A round organ with a strong upper fifth", ["dub","afro house"], tone(2350,1,3,.16,.02,.23,.76,.13)),
+  variation("warm-pad", "silk-pad", "Silk pad", "Muted sustained chords with a slow bloom", ["soul","liquid"], tone(1540,4,1.008,.09,.42,.45,.69,.54)),
+  variation("string-swell", "film-strings", "Wide strings", "A slow bow with an octave shimmer", ["cinematic","ambient"], tone(3100,5,2,.08,.47,.52,.82,.62)),
+  variation("held-bass", "reese-low", "Rolling Reese", "Low saw with a beating upper partial", ["dnb","jungle"], tone(510,5,1.013,.13,.02,.33,.83,.08)),
+  variation("held-bass", "finger-low", "Finger bass", "Round plucked attack with a short body", ["r&b","soul"], tone(875,4,2,.18,0,.33,.32,.09)),
+  variation("held-bass", "muted-low", "Muted octave", "Damped triangle bass with a tight octave", ["house","afro"], tone(685,4,2,.05,0,.21,.25,.08)),
+  variation("legato-808", "slide-low", "Velvet slide", "A dark sliding sub with a softer edge", ["drill","trap"], { ...tone(770,1,2,.12,.01,.37,.88,.12), glideMs: 125 }),
+  variation("soft-lead", "ember-reed", "Ember reed", "Soft triangle lead with a nasal overtone", ["soul","jazz"], tone(2400,4,3,.19,.07,.4,.62,.21)),
+  variation("soft-lead", "high-arc", "Arc lead", "An airy saw that opens over sustained notes", ["liquid","trance"], tone(4600,5,2,.07,.11,.28,.61,.36)),
+  variation("soft-lead", "low-brass", "Low brass", "A broad, gently swelling horn", ["cinematic","soul"], tone(1480,5,1.007,.11,.21,.34,.66,.23)),
+  variation("glass-bell", "rain-bell", "Rain bell", "An off-harmonic bell with a soft decay", ["ambient","drill"], tone(2590,1,2.72,.28,0,.36,.06,.34)),
+  variation("glass-bell", "wood-bell", "Wooden bell", "Short mallet notes with a hollow knock", ["afro house","marimba"], tone(2900,4,3,.17,0,.16,.03,.1)),
+  variation("pluck-arp", "wire", "Wire pluck", "A high, metallic attack with a quick decay", ["garage","techno"], tone(5600,1,4,.46,0,.13,.06,.08)),
+  variation("pluck-arp", "reed-pulse", "Reed pulse", "Rounded syncopated plucks", ["dub","funk"], tone(1960,4,2,.21,.025,.18,.16,.12)),
+  variation("pluck-arp", "frost", "Frost", "A bright arpeggio with a trailing upper partial", ["cinematic","synthwave"], tone(3700,1,3.01,.24,.08,.27,.26,.38)),
+  variation("dry-step-kit", "rim-kit", "Rim kit", "A short kick and a woody, tight snare", ["afro","minimal"], { "bassdrum.decay": .22, "snaredrum.tone": .86, "snaredrum.snappy": .14, "openHihat.decay": .17, "closedHihat.gain": .54, "openHihat.gain": .46 }),
+  variation("punchy-step-kit", "break-kit", "Break kit", "A crisp snare and bright short hats", ["dnb","breakbeat"], { "bassdrum.decay": .29, "snaredrum.snappy": .89, "snaredrum.tone": .62, "openHihat.decay": .21, "snaredrum.gain": .63, "closedHihat.gain": .48, "openHihat.gain": .42 })
+] as const;
+
+const recipeGuidance: Record<(typeof foundationRecipes)[number]["id"], { register: string; articulation: string; usefulMotion: string; failureMode: string }> = {
   "legato-808": { register: "Low bass, roughly E1–E2", articulation: "Hold single roots; overlap a pickup into its answer to glide", usefulMotion: "Leave space after the kick, then slide once on a turnaround", failureMode: "Overlapping every attack blurs the rhythm" },
   "soft-glass": { register: "Middle register, roughly C4–C6", articulation: "Long notes with gaps; avoid stacking every beat", usefulMotion: "Bring the filter forward gradually only after a quiet opening", failureMode: "A long attack can blur fast chord changes" },
   "low-hollow": { register: "Low register, roughly C2–C4", articulation: "Short bass responses and held roots", usefulMotion: "Modest cutoff movement rather than a full-range sweep", failureMode: "Low cutoff can hide pitch definition" },
@@ -97,7 +140,7 @@ const recipeGuidance: Record<(typeof nativePresetRecipes)[number]["id"], { regis
 };
 
 function recipeEvidence(recipe: (typeof nativePresetRecipes)[number]) {
-  return { version: NATIVE_RECIPE_VERSION, configurationHash: canonicalHash({ version: NATIVE_RECIPE_VERSION, device: recipe.device, effects: recipe.effects }), usageTerms: "Original Pocket Producer parameter settings; Audiotool device/use terms still apply", auditionStatus: "unheard" as const, guidance: recipeGuidance[recipe.id] };
+  return { version: NATIVE_RECIPE_VERSION, configurationHash: canonicalHash({ version: NATIVE_RECIPE_VERSION, device: recipe.device, effects: recipe.effects }), usageTerms: "Original Pocket Producer parameter settings; Audiotool device/use terms still apply", auditionStatus: "unheard" as const, guidance: recipeGuidance[recipe.base ?? recipe.id as BasePatch["id"]] };
 }
 
 const localRecipeByPatch = new Map(nativePresetRecipes.map(recipe => [

@@ -16,7 +16,7 @@ test("previews the full score on demand, switches tracks and keeps the chosen st
   await draft.fill("Give the lead a quieter ending.");
   await page.getByRole("button", { name: "Choose a template" }).click();
   const dialog = page.getByRole("dialog", { name: "Arrangement templates" });
-  await expect(dialog.getByRole("listitem")).toHaveCount(9);
+  await expect(dialog.getByRole("listitem")).toHaveCount(14);
   expect(loads).toEqual([]);
   await expect(dialog).toHaveCSS("opacity", "1");
   await page.screenshot({ path: evidence + "/desktop-library.png" });
@@ -124,7 +124,9 @@ test("sound ideas filter by instrument and append to an unsent prompt", async ({
   await expect(sounds.getByText("Rubber pulse", { exact: true })).toBeVisible();
   await filters.getByRole("button", { name: "Drums" }).click();
   await expect(sounds.getByText("Rubber pulse", { exact: true })).toHaveCount(0);
-  await expect(sounds.getByRole("listitem")).toHaveCount(2);
+  await expect(sounds.getByRole("listitem")).toHaveCount(4);
+  await sounds.getByRole("button", { name: "Preview Break kit" }).click();
+  await expect(sounds.getByRole("button", { name: "Pause Break kit" })).toBeVisible();
   await filters.getByRole("button", { name: "Bass" }).click();
   await page.screenshot({ path: evidence + "/sound-ideas.png", animations: "disabled" });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -135,7 +137,14 @@ test("sound ideas filter by instrument and append to an unsent prompt", async ({
   await sounds.getByRole("button", { name: "Add Rubber pulse to prompt" }).click();
   await expect(dialog).toBeHidden();
   await expect(draft).toBeFocused();
-  await expect(draft).toHaveValue(/^Leave the drums alone\.\n.*rubber-pulse/);
+  await expect(draft).toHaveValue("Leave the drums alone.");
+  const chip = page.getByRole("button", { name: "Remove Rubber pulse" });
+  await expect(chip).toBeVisible();
+  await page.reload();
+  await expect(chip).toBeVisible();
+  await chip.click();
+  await expect(chip).toHaveCount(0);
+  await expect(draft).toHaveValue("Leave the drums alone.");
 });
 
 test("the phone library recovers from an unavailable preview and leaves the prompt intact on clear", async ({ page }) => {
@@ -185,6 +194,16 @@ test("the phone library recovers from an unavailable preview and leaves the prom
   await page.getByRole("button", { name: "Remove template" }).click();
   await expect(page.getByRole("button", { name: "Choose a template" })).toBeFocused();
   await expect(draft).toHaveValue("Add a small answering phrase.");
+  await draft.fill("");
+  await page.getByRole("button", { name: "Choose a template" }).click();
+  const finalChoice = dialog.getByRole("button", { name: "Use The Long Crossing", exact: true });
+  await finalChoice.focus();
+  await expect(finalChoice).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: evidence + "/phone-studio-editions.png" });
+  await finalChoice.press("Enter");
+  await page.getByRole("button", { name: "Reimagine", exact: true }).click();
+  await expect(draft).toHaveValue(/^Reimagine this arrangement/);
+  await expect(page.getByRole("button", { name: "Create arrangement" })).toBeEnabled();
 });
 
 for (const [templateId, edition, title, current] of [

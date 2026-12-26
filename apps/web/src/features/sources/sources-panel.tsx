@@ -100,6 +100,7 @@ export function SourcesPanel({ projectId, assets, selectedIds, onSelection, onCh
       {recording ? <><Button onClick={() => void finishRecording()} disabled={busy}><Square /> Stop and use</Button><Button variant="ghost" onClick={discard} disabled={busy}><X /> Discard recording</Button></> : <Button variant="outline" onClick={() => void record()} disabled={busy}><Mic /> Record a sound</Button>}
     </div>
     <p className="side-note">WAV files{maxUploadBytes ? ` · up to ${(maxUploadBytes / 1048576).toFixed(0)} MB` : ""}.</p>
+    <p className="side-note">Use recordings you own or have permission to share. For AI-generated audio, upload and label it in Audiotool first, then choose it from the sound library.</p>
     <input ref={fileRef} className="sr-only" type="file" accept="audio/wav,.wav" aria-label="Upload a WAV source" onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file) }} />
     {notice ? <p className="side-note" role="status">{notice}</p> : null}
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}

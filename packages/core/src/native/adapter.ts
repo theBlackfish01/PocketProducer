@@ -1,10 +1,11 @@
+import { parsePitchClass, scaleOf, type NativeMode } from "./harmony.js";
 import { createOfflineDocument } from "@audiotool/nexus/node";
 import { Ticks } from "@audiotool/nexus/utils";
 import type { SyncedDocument } from "@audiotool/nexus";
 import type { NexusEntity } from "@audiotool/nexus/document";
 import { canonicalHash } from "../domain/hash.js";
 import { nativePresetFingerprint, type LibrarySample, type NativePreset } from "./library.js";
-import { assertNativeDeviceMapping, materializedNotes, nativeDocumentSchema, type NativeDocument, type NativePart } from "./model.js";
+import { BEATBOX_PATTERN_SLOTS, assertNativeDeviceMapping, materializedNotes, nativeDocumentSchema, type NativeDocument, type NativePart } from "./model.js";
 
 export const NATIVE_MAPPING_VERSION = "nexus-native-v9";
 export type NativeMappingVersion = "nexus-native-v8" | typeof NATIVE_MAPPING_VERSION;
@@ -25,7 +26,7 @@ type WritableDocument = Pick<SyncedDocument, "modify" | "queryEntities">;
 export interface NativeRemoteDocument extends WritableDocument { start(): Promise<void>; stop(): Promise<void>; dawUrl: string }
 export interface NativeRemoteClient {
   // The SDK retries an unavailable host until `signal` aborts.
-  projects: { createProject(request: { project: { displayName: string } }, options?: { signal?: AbortSignal }): Promise<{ project?: { name: string } } | Error> };
+  projects: { createProject(request: { project: { displayName: string } }, options?: { signal?: AbortSignal }): Promise<{ project?: { name: string } | undefined } | Error> };
   samples: { upload(options: { file: ArrayBuffer; displayName: string; bpm: number; kind: "loop"; visibility: "unlisted"; tags: string[] }, signal?: AbortSignal): Promise<{ uploaded: Promise<unknown>; ready: Promise<{ name: string; durationSeconds?: number } | Error> } | Error> };
   open(project: string): Promise<NativeRemoteDocument>;
 }
@@ -63,6 +64,14 @@ export async function applyNativeSnapshot(doc: WritableDocument, raw: NativeDocu
   await doc.modify((t) => {
     const groove = t.create("groove", { functionIndex: 1, durationTicks: Ticks.Beat * 2, impact: 0, displayName: "Straight" });
     const config = t.entities.ofTypes("config").getOne() ?? t.create("config", { defaultGroove: groove.location });
+    // Nexus reserves zero for unset. Never promote a reviewer's guess to metadata.
+    if (document.projectKey) {
+      const { tonic, mode } = scaleOf(document.projectKey);
+      const scales: Record<NativeMode, number> = { major: 1, lydian: 2, mixolydian: 8, minor: 12,
+        harmonicMinor: 13, melodicMinor: 14, dorian: 15, phrygian: 16, locrian: 17 };
+      t.update(config.fields.keyIndex, 1 + parsePitchClass(tonic)!);
+      t.update(config.fields.scaleIndex, scales[mode]);
+    }
     t.update(config.fields.tempoBpm, document.tempoBpm);
     t.update(config.fields.signatureNumerator, document.meter.numerator);
     t.update(config.fields.signatureDenominator, document.meter.denominator);
@@ -199,7 +208,7 @@ export async function applyNativeSnapshot(doc: WritableDocument, raw: NativeDocu
       } else if (part.device.type === "beatbox8") {
         const machine = instrument as NexusEntity<"beatbox8">;
         const phrases = document.motifs.filter((value) => value.partId === part.id);
-        if (phrases.length > 5) throw new Error(`Beatbox8 part ${part.id} exceeds five native pattern slots`);
+        if (phrases.length > BEATBOX_PATTERN_SLOTS) throw new Error(`Beatbox8 part ${part.id} exceeds ${BEATBOX_PATTERN_SLOTS} native pattern slots`);
         const slotByMotif = new Map<string, number>();
         for (const [slot, phrase] of phrases.entries()) {
           const steps = phrase.lengthTicks / 240;

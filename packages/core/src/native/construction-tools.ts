@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { getParameterSpec, schemaPathToSchemaLocation, type SchemaPath } from "@audiotool/nexus/document";
 import { canonicalHash } from "../domain/hash.js";
-import { analyzeNativeSection, applyNativeOperations, barTicks, materializedNotes, NATIVE_PPQ, nativeDocumentSchema, nativeOperationSchema, nativeParameterRanges, automatableDeviceFields, automatableEffectFields, type NativeDocument, type NativeOperation } from "./model.js";
+import { BEATBOX_PATTERN_SLOTS, analyzeNativeSection, applyNativeOperations, barTicks, materializedNotes, NATIVE_PPQ, nativeDocumentSchema, nativeOperationSchema, nativeParameterRanges, automatableDeviceFields, automatableEffectFields, type NativeDocument, type NativeOperation } from "./model.js";
 import { NativeCorrectableError, NativeUnknownIdError } from "./errors.js";
 import { bassHits, bassPatterns, bassRegisters, bassRootLine, compHits, compPatterns, feelChangesMaterial, feelFor, nativeFeelSchema, nativeKeySchema, parseChordSymbol, scaleOf, voiceProgression, voicingRegisters, type ChordSpan, type CycleGrid, type NativeChord, type NativeFeel, type PatternHit, type VoicingOptions } from "./harmony.js";
 import { gmDrumKits, matchingLocalRecipe, nativePresetRecipes, readNativeRecipe } from "./resources.js";
@@ -448,11 +449,24 @@ export const sectionSoundSchema = z.object({ stepKey,
 export const soundBatchSchema = z.object({ stepKey,
   operations: z.array(z.union([operation("setDevice"), operation("setMix"), operation("addEffect"), operation("replaceEffect"), operation("addAutomation"), operation("replaceAutomation"), operation("setReverbBus"), operation("setDelayBus"), operation("setSend"), operation("upsertGroup"), operation("routePart"), applyRecipeSchema, arrangeParts])).min(1).max(32), inspect: inspectionScope.optional() });
 
+// Nexus describes the knobs, but the native allow-list still controls writes.
+// Some plain fields and parameters with sibling-dependent units have no
+// independent display. A missing descriptor must not block a sound edit.
+function knobInfo(type: string, path: string, value: number | undefined) {
+  try {
+    const spec = getParameterSpec<number>(schemaPathToSchemaLocation(("/" + type + "/" + path.replaceAll(".", "/")) as SchemaPath));
+    if (spec.dependsOn?.length) return {};
+    return { label: spec.name, sdkDefault: spec.defaultValue, ...(value === undefined ? {} :
+      { display: spec.toText(value), normalized: Number(spec.toNormalized(value).toFixed(4)) }) };
+  } catch { return {}; }
+}
+
 export const soundInspectionSchema = z.object({ partId: z.string(), query: z.string().max(120).default(""), offset: z.number().int().min(0).default(0) });
-export function inspectEditableSound(document: NativeDocument, partId: string, query = "", offset = 0) {
+export function inspectEditableSound(document: NativeDocument, partId: string, query = "", offset = 0, detail: "full" | "compact" = "full") {
   const part = document.parts.find((item) => item.id === partId);
   if (!part) throw new NativeUnknownIdError("part", partId);
   const controls = (type: keyof typeof nativeParameterRanges, values: Record<string, number>, prefix: string, allowed: Set<string> | undefined) => Object.entries(nativeParameterRanges[type]).map(([path, range]) => ({
+    ...(detail === "full" ? knobInfo(type, path, values[path]) : {}),
     parameter: path, range, integer: /Index$|Count$/.test(path),
     unit: /Hz$/.test(path) ? "Hz" : /Ms$/.test(path) ? "ms" : /Db$/.test(path) ? "dB" : /Semitones$/.test(path) ? "semitones" : "SDK value",
     value: values[path] ?? null, valueSource: Object.hasOwn(values, path) ? "explicit" : "preset or SDK default; not measured",
@@ -466,7 +480,7 @@ export function inspectEditableSound(document: NativeDocument, partId: string, q
     effects: [...part.effects, ...(part.parallel?.effects ?? [])].map((effect) => ({ id: effect.id, type: effect.type, controls: controls(effect.type, effect.parameters, `effect.${effect.id}.`, automatableEffectFields) })),
     mix: { gain: part.gain, pan: part.pan, automationTargets: ["gain", "pan"], groupId: part.groupId ?? null, sends: part.sends ?? [] },
     automation: part.automation,
-    noteContract: part.device.type === "beatbox8" ? { lanes: { kick: 36, snare: 38, closedHat: 42, openHat: 46 }, gridTicks: 240, durationTicks: 240, velocity: 1, maxPatterns: 5 } : { timing: "integer ticks, 960 per quarter note", pitch: "MIDI 0–127", velocity: [0.01, 1] },
+    noteContract: part.device.type === "beatbox8" ? { lanes: { kick: 36, snare: 38, closedHat: 42, openHat: 46 }, gridTicks: 240, durationTicks: 240, velocity: 1, maxPatterns: BEATBOX_PATTERN_SLOTS } : { timing: "integer ticks, 960 per quarter note", pitch: "MIDI 0–127", velocity: [0.01, 1] },
     editExample: { kind: "setDevice", partId, device: part.device },
     guidance: "Patch values use the listed SDK range; automation points use normalized 0–1, not Hz/ms/dB. Merge desired values into the returned device for setDevice; it replaces the patch. Only listed automation targets are writable. SDK discovery paths are not canonical edit paths. This is structural evidence, not heard sound." };
 }
@@ -483,6 +497,6 @@ export class NativeInspectionCache {
       if (!this.entries.has(key)) { if (this.entries.size >= 32) this.entries.delete(this.entries.keys().next().value!); this.entries.set(key, inspect()); }
       return this.entries.get(key);
     };
-    return { documentHash: hash, sections: scope.sectionIds.map((id) => read(`section:${id}`, () => analyzeNativeSection(document, id))), sounds: scope.soundPartIds.map((id) => read(`sound:${id}`, () => inspectEditableSound(document, id))) };
+    return { documentHash: hash, sections: scope.sectionIds.map((id) => read(`section:${id}`, () => analyzeNativeSection(document, id))), sounds: scope.soundPartIds.map((id) => read(`sound:${id}`, () => inspectEditableSound(document, id, "", 0, "compact"))) };
   }
 }

@@ -1,3 +1,4 @@
+import { studioReferences } from "./studio-scores.js";
 import { sceneOperations } from "./construction-tools.js";
 import { applyNativeOperations } from "./model.js";
 import { seedNativeDocument } from "./seed.js";
@@ -10,8 +11,8 @@ import { isCharacterEffect, starterMix } from "./starter-mix.js";
 // Positions and lengths are in quarter notes, including the waltz.
 type Event = [beat: number, length: number, pitch: number, velocity: number];
 type Statement = { id: string; name: string; bars: number; at: number[]; events: Event[]; parent?: string; part?: string };
-type Reference<Id extends Starter["id"] = Starter["id"]> = {
-  id: Id; title: string; direction: string; bpm: number; beats: number;
+export type Reference<Id extends Starter["id"] = Starter["id"]> = {
+  id: Id; projectKey?: string; title: string; direction: string; bpm: number; beats: number;
   chords: string[]; landing: string; sections: [name: string, bars: number, energy: Starter["arc"][number], intent: string][];
   statements: Statement[]; countervoice?: { name: string; recipe: string };
   sustain?: { name: string; recipe: string; gain: number };
@@ -532,6 +533,8 @@ const counterweight: Reference<"trap-v3"> = {
 export const previousStarterReferences = [...earlyReferences, ...performanceReferences.filter(r =>
   archivedArrangementTemplates.some(template => template.id === r.id))];
 export const starterReferences = arrangementTemplates.map(template => {
+  const studio = studioReferences.find(r => r.id === template.id);
+  if (studio) return studio;
   if (template.id === "broken-beat-v4") return lastTable;
   if (template.id === "trap-v3") return counterweight;
   return performanceReferences.find(r => r.id === template.id)!;
@@ -547,12 +550,13 @@ function supportingPart(ref: Reference, id: "answer" | "sustain") {
   if (!starterMix(ref.id)) return part;
   const { device, effects } = readNativeRecipe(voice.recipe);
   const pad = id === "sustain" && voice.recipe !== "lofi-keys";
+  const base: Record<string, number> = device.parameters;
   const parameters = pad
-    ? { ...device.parameters, "operatorA.waveformIndex": 4, "operatorB.waveformIndex": 5,
+    ? { ...base, "operatorA.waveformIndex": 4, "operatorB.waveformIndex": 5,
         "operatorB.gain": .22, "operatorB.modulationFactorA": .09,
         "envelopeMain.attackTimeNormalized": voice.recipe === "soft-lead" ? .12 : .38,
         unisonoCount: 3, unisonoDetuneSemitones: .09, unisonoStereoSpreadFactor: .82 }
-    : { ...device.parameters, "operatorB.detuneFactor": 2 };
+    : { ...base, "operatorB.detuneFactor": 2 };
   return { id: part.id, role: part.role, name: voice.name, gain: part.gain, pan: part.pan,
     device: { type: device.type, parameters },
     effects: effects.filter(isCharacterEffect)
@@ -568,7 +572,7 @@ export function referenceScene(ref: Reference, includeMelody = true) {
   });
   const statements = includeMelody ? ref.statements : [];
   return {
-    stepKey: "initial-arrangement", title: ref.title, structure: { bars: cursor, sections, tempoBpm: ref.bpm },
+    stepKey: "initial-arrangement", title: ref.title, structure: { bars: cursor, sections, tempoBpm: ref.bpm, ...(ref.projectKey ? {projectKey: ref.projectKey} : {}) },
     starter: { id: ref.id, chords: ref.chords, arc: ref.sections.map(s => s[2]), landing: ref.landing, lead: true },
     parts: includeMelody ? [...(ref.countervoice ? [supportingPart(ref, "answer")] : []),
       ...(ref.sustain ? [supportingPart(ref, "sustain")] : [])] : [],

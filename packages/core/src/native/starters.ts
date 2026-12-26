@@ -4,7 +4,7 @@ import { bassRootLine, parseChordSymbol, voiceProgression } from "./harmony.js";
 import { nativeDocumentSchema, type NativeDocument, type NativePart } from "./model.js";
 import { readNativeRecipe } from "./resources.js";
 import type { NativeBrief } from "./brief.js";
-import { arrangementTemplateIds, arrangementTemplates, originalArrangementTemplates, starterFamilyId, type StarterFamilyId } from "./template-catalog.js";
+import { arrangementTemplateIds, arrangementTemplates, originalArrangementTemplates, isStudioEdition, studioTemplates, starterFamilyId, type StarterFamilyId } from "./template-catalog.js";
 import { accompanyHook, arrangePerformance, phrase, type Attack, type KitBar } from "./starter-performance.js";
 import { isCharacterEffect, starterMix, voiceEnsemble } from "./starter-mix.js";
 import { grooveVoicing } from "./starter-grooves.js";
@@ -33,11 +33,17 @@ export function starterSuggestions(direction: string, brief: Pick<NativeBrief, "
     brief?.roles.some(r => r.kind === kind && r.role === name && !r.section && !r.reduceDensity);
   if (role("absent", "bass") || role("absent", "harmony")) return [];
   const styles = [
+    ["drill-v1", /\bdrill\b/i, "staggered backbeat, sliding bass and glass bells"],
+    ["liquid-v1", /\b(dnb|drum (?:and|&) bass|liquid funk|drum.?n.?bass)\b/i, "fast rolling breaks and a sustained bass"],
+    ["afro-v1", /\bafro[- ]?house\b/i, "interlocked syncopated bass and mallets"],
+    ["score-v1", /\b(cinematic electronic|film score|orchestral synth)\b/i, "slow bowed chords with a repeating pulse"],
+    ["soul-v1", /\b(r&b|rnb|neo[- ]?soul|soul ballad)\b/i, "late tines and a plucked bass"],
+
     ["trap-v1", /\b(trap|hoodtrap|phonk|808s?)\b/i, "half-time kit, sustained 808 and occasional legato slides"],
     ["two-step-v1", /\b(uk garage|2[- ]step|two[- ]step)\b/i, "skipping sub bass with swung chord replies"],
     ["dub-v1", /\b(dub reggae|one[- ]drop|dub)\b/i, "one-drop drums and offbeat chords"],
     ["french-house-v1", /\b(french[- ]house|synth[- ]?disco|disco|filter(ed)? house|octave bass)\b/i, "clipped chord stabs and octave bass between kick hits"],
-    ["broken-beat-v1", /\b(broken[- ]beat|neo[- ]?soul|late rhodes|behind[- ]the[- ]beat)\b/i, "late keys and syncopated bass with space for an answer"],
+    ["broken-beat-v1", /\b(broken[- ]beat|late rhodes|behind[- ]the[- ]beat)\b/i, "late keys and syncopated bass with space for an answer"],
     ["chamber-waltz-v1", /\b(waltz|in three|three[- ]beat)\b/i, "drumless sustained strings and a glass voice in three"],
     ["synthwave-v1", /\b(synthwave|outrun|retrowave)\b/i, "pulsing eighth-note bass and sustained synth chords"],
     ["bossa-nova-v1", /\b(bossa(?: nova)?)\b/i, "anticipated plucked chords and a lilting bass"],
@@ -48,10 +54,11 @@ export function starterSuggestions(direction: string, brief: Pick<NativeBrief, "
     "(?:(?:\\s*,\\s*(?:(?:or|and)\\s+)?|\\s+(?:or|and)\\s+)(?:any |the )?" + style + ")*", "gi");
   const requested = direction.replace(excluded, " ");
   return styles.filter(([id, pattern]) => {
-    const beats = palette[id].beats;
+    const instrument = palette[starterFamilyId(id)];
+    const beats = instrument.beats;
     return pattern.test(requested) && (!brief?.meter || (brief.meter.numerator === beats && brief.meter.denominator === 4)) &&
-      !(palette[id].kit ? role("absent", "drums") : role("required", "drums"));
-  }).slice(0, 2).map(([id, , reason]) => arrangementTemplates.find(t => t.foundationId === id)!.id + " (" + reason + ")");
+      !(instrument.kit ? role("absent", "drums") : role("required", "drums"));
+  }).slice(0, 2).map(([id, , reason]) => (isStudioEdition(id) ? id : arrangementTemplates.find(t => t.foundationId === id)!.id) + " (" + reason + ")");
 }
 
 function voice(id: string, name: string, role: NativePart["role"], recipeId: string, gain: number, pan: number): NativePart {
@@ -123,9 +130,19 @@ const palette = {
   "tidal-ambient-v1": { beats: 4, tempo: 66, bass: "held-bass", keys: "drifting-haze", lead: "glass-bell", kit: null, names: ["Deep current", "Tide chords", "Beacon bells", ""], bassFigure: tideBass, keysFigure: tideKeys, drumBars: null }
 } as const satisfies Record<StarterFamilyId, { beats: number; tempo: number; bass: string; keys: string; lead: string; kit: string | null; names: string[]; bassFigure: readonly Attack[]; keysFigure: readonly Attack[]; drumBars: Record<Energy, KitBar> | null }>;
 
+const studioVoices = {
+  "soul-v1": { bass: "finger-low", keys: "smoke-tines", lead: "ember-reed", names: ["Finger bass", "Smoked tines", "Reed solo", "Late backbeat"] },
+  "liquid-v1": { bass: "reese-low", keys: "silk-pad", lead: "high-arc", kit: "break-kit", names: ["Rolling low end", "Silk chords", "Arc lead", "Skip break"] },
+  "afro-v1": { bass: "muted-low", keys: "hollow-organ", lead: "wood-bell", kit: "rim-kit", names: ["Muted bass", "Offbeat organ", "Wood melody", "Rim and kick"] },
+  "drill-v1": { bass: "slide-low", keys: "worn-tape", lead: "rain-bell", names: ["Velvet slide", "Tape chords", "Rain bell", "Staggered kit"] },
+  "score-v1": { bass: "held-bass", keys: "film-strings", lead: "low-brass", names: ["Pedal bass", "Wide strings", "Horn theme", ""] }
+} as const;
+
 export function arrangeStarter(input: Starter, structure: Structure, requestedMeter?: NativeDocument["meter"]) {
   const family = starterFamilyId(input.id);
-  const sound = palette[family], house = family === "french-house-v1", waltz = sound.beats === 3;
+  const edition = studioTemplates.find(t => t.id === input.id);
+  const sound = edition ? { ...palette[family], ...studioVoices[edition.id], tempo: edition.bpm } : palette[family];
+  const house = family === "french-house-v1", waltz = sound.beats === 3;
   const ambient = family === "tidal-ambient-v1";
   const spacious = waltz || ambient;
   const meter = { numerator: sound.beats, denominator: 4 as const };
@@ -146,7 +163,7 @@ export function arrangeStarter(input: Starter, structure: Structure, requestedMe
   // A single octave keeps repeated sub notes at the same weight. In
   // Counterweight this also lets G1 walk down to D1 without jumping to D2.
   const roots = chords.map(c => c.bass);
-  const bassLine = input.id === "trap-v3" ? bassRootLine(roots, 26, 37)
+  const bassLine = input.id === "trap-v3" || input.id === "drill-v1" || input.id === "liquid-v1" ? bassRootLine(roots, 26, 37)
     : input.id === "broken-beat-v4" ? bassRootLine(roots, 34, 45)
     : family === "trap-v1" ? bassRootLine(roots, 28, 43) : bassRootLine(roots, 36, 51);
   const mix = starterMix(input.id);

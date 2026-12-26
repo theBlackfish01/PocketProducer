@@ -16,7 +16,7 @@
     "./test-support": "./src/test-support.ts"
   },
   "dependencies": {
-    "@audiotool/nexus": "0.0.17",
+    "@audiotool/nexus": "0.0.24",
     "@google/genai": "2.23.0",
     "@langchain/core": "1.2.11",
     "@langchain/langgraph": "1.4.16",

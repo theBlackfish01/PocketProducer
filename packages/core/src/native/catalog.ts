@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { getSchemaLocationDetails, schemaPathToSchemaLocation, type SchemaPath } from "@audiotool/nexus/document";
 import { nativeParameterRanges } from "./model.js";
 
-export const NATIVE_CATALOG_VERSION = "nexus-0.0.17-schema-v2";
+export const NATIVE_CATALOG_VERSION = "nexus-0.0.24-schema-v2";
 export class NativeSchemaPathError extends Error {
   constructor(message: string) { super(message); this.name = "NativeSchemaPathError"; }
 }

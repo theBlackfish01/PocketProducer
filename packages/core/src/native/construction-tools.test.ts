@@ -182,7 +182,7 @@ describe("focused construction tools", () => {
   });
   it("returns only canonical writable sound controls without inventing defaults", () => {
     const result = inspectEditableSound(built(), "lead");
-    expect(result.device.controls.find((c) => c.parameter === "filter.cutoffFrequencyHz")).toMatchObject({ value: 1200, unit: "Hz", automationTarget: "device.filter.cutoffFrequencyHz" });
+    expect(result.device.controls.find((c) => c.parameter === "filter.cutoffFrequencyHz")).toMatchObject({ value: 1200, unit: "Hz", automationTarget: "device.filter.cutoffFrequencyHz", sdkDefault: expect.any(Number), display: expect.any(String), normalized: expect.any(Number) });
     expect(inspectEditableSound(built(), "lead", "operatorA.waveformIndex").device.controls.find((c) => c.parameter === "operatorA.waveformIndex")?.value).toBeNull();
     expect(result.editExample.device).toEqual(built().parts[0]?.device);
   });

@@ -40,6 +40,10 @@ export function nativeToolFeedback(toolName: string, error: unknown): NativeTool
     if (error.code === "invalid" || error.code === "not-found") return { code: "LIBRARY_SELECTION_INVALID", message: "That library resource could not be used.", next: "Search again and inspect an exact current result, or continue with a local sound." };
     return null; // Provider/transport failures are not model-correctable guesses.
   }
+  if (error instanceof NativeUnknownIdError && error.kind === "motif" && toolName === "inspect_native_motif") return {
+    code: "UNKNOWN_DOCUMENT_ID", message: "This motif ID is missing.",
+    next: "Use the exact motifId from the part’s placements. A part with direct notes may have no motif. Inspect the part instead."
+  };
   if (error instanceof NativeUnknownIdError && (toolName.startsWith("inspect_native_") || toolName === "inspect_editable_sound")) return {
     code: "UNKNOWN_DOCUMENT_ID", message: "That identifier is not in the current document.",
     next: "Read inspect_native_workspace and use an exact current identifier."

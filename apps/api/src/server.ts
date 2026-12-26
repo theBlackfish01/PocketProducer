@@ -66,7 +66,7 @@ app.get("/api/v1/status", async (request) => {
     ffmpeg: false,
     nativePlayback: "deferred",
     nexus: {
-      sdk: "0.0.17",
+      sdk: "0.0.24",
       liveExportVerified: false,
       connection: !config.AUDIOTOOL_CLIENT_ID ? "unconfigured" : session.connected ? "authorized" : "awaiting-authorization",
       oauth: config.AUDIOTOOL_CLIENT_ID ? { clientId: config.AUDIOTOOL_CLIENT_ID, redirectUrl: config.AUDIOTOOL_REDIRECT_URL, scope: config.AUDIOTOOL_SCOPES } : null,

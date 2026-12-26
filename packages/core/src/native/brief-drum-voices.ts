@@ -13,7 +13,9 @@ export function keptDrumPitches(quote: string): number[] | undefined {
   const subject = words(quote).join(" ").replace(/^(?:(?:keep|preserve|leave|retain|protect|lock) )/, "")
     .replace(/\b(?:kick|bass) drums?\b/g, "kick").replace(/\bsnare drums?\b/g, "snare").replace(/\bhi ?hats?\b/g, "hat");
   const pitches = new Set<number>();
-  let rest = subject;
+  // Coordinated keeps can name a melodic part first. Only skip explicit
+  // non-kit nouns, so a whole-kit request still protects the entire track.
+  let rest = subject.replace(/^(?:(?:the )?(?:slide|sliding 808|808|bass|bassline|lead|melody|chords|piano|pads?|hook) (?:and|plus) )+/, "");
   while (rest) {
     const match = /^(?:(?:the|both|all|its|my|our|these|those|original|existing|current) )*((?:(?:closed|pedal|open) )?hat|kick|snare|clap|tom|cymbal|ride|crash|rimshot|shaker)(?:es|s)?\b */.exec(rest);
     if (!match) break;

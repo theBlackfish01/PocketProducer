@@ -2,6 +2,8 @@ import type { NativeDocument, NativePart } from "./model.js";
 import type { Starter } from "./starters.js";
 import type { StarterFamilyId } from "./template-catalog.js";
 import { starterMix } from "./starter-mix.js";
+import { studioBar } from "./studio-scores.js";
+import { isStudioEdition } from "./template-catalog.js";
 import { grooveBar, quietHats } from "./starter-grooves.js";
 
 // Quarter = 960 ticks. Pitched players can push or lag the grid. The four kit
@@ -178,6 +180,10 @@ export function arrangePerformance(p: Performance) {
   if (drums && input.id === "trap-v3") Object.assign(drums.device.parameters, {
     "bassdrum.gain": .98, "bassdrum.decay": .18, "snaredrum.snappy": .74
   });
+  if (drums && isStudioEdition(input.id)) {
+    Object.assign(drums.device.parameters, { "closedHihat.gain": input.id === "liquid-v1" ? .43 : .53,
+      "openHihat.gain": .42, "bassdrum.gain": .94 });
+  }
   if (drums && mix?.snare !== undefined) drums.device.parameters["snaredrum.gain"] = mix.snare;
   const cutoff: NativePart["automation"][number]["points"] = [], leadGain: typeof cutoff = [], drumGain: typeof cutoff = [];
   const hatDips: typeof drumGain = [];
@@ -203,6 +209,13 @@ export function arrangePerformance(p: Performance) {
         const roll = tide ? 205 : waltz ? 55 : bossa ? 14 : 0;
         phrase(keys, offset, chord, [[0, ticks - roll * (chord.length - 1) - (spacious ? 96 : 320), .69]], 1, roll);
         if (input.bassLine !== "authored") phrase(bass, offset, root, [[0, ticks - (spacious ? 150 : 580), .73]], 1);
+        continue;
+      }
+      if (isStudioEdition(input.id)) {
+        const line = studioBar(input.id, local, energy, last, input.pocket === "spare");
+        if (line.kit) placeKit(p, line.slot, line.kit, bar);
+        if (input.bassLine !== "authored") phrase(bass, offset, root, line.bass, level);
+        phrase(keys, offset, chord, line.keys, level, input.id === "soul-v1" ? 21 : 9);
         continue;
       }
       if (input.id === "broken-beat-v4" || input.id === "trap-v3") {

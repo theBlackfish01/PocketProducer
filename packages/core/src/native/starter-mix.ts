@@ -9,6 +9,11 @@ type Mix = {
 };
 type MixedEdition = (typeof performanceTemplates | typeof arrangementTemplates)[number]["id"];
 const mixes: Record<MixedEdition, Mix> = {
+  "soul-v1": { keys: .56, lead: .67, kit: .57, snare: .53, room: .12, echo: { steps: 3, feedback: .14, send: .14 } },
+  "liquid-v1": { keys: .56, lead: .75, kit: .58, snare: .55, room: .14, echo: { steps: 3, feedback: .27, send: .22 } },
+  "drill-v1": { keys: .42, lead: .68, kit: .65, snare: .61, room: .14, echo: { steps: 4, feedback: .26, send: .25 } },
+  "afro-v1": { keys: .48, lead: .68, kit: .65, snare: .50, room: .08, echo: { steps: 3, feedback: .28, send: .22 } },
+  "score-v1": { keys: .42, lead: .56, room: .24 },
   "broken-beat-v4": { keys: .52, lead: .49, kit: .74, snare: .81, room: .09, echo: { steps: 3, feedback: .17, send: .16 } },
   "trap-v3": { keys: .39, lead: .58, kit: .81, snare: .72, room: .21, echo: { steps: 3, feedback: .25, send: .23 } },
   "french-house-v3": { keys: .43, lead: .63, kit: .68, snare: .64, room: .06, echo: { steps: 3, feedback: .22, send: .21 } },
@@ -30,6 +35,11 @@ export function starterMix(id: ArrangementTemplateId): Mix | undefined {
 // The frequency factor is a ratio. C supports the high melody an octave down,
 // so the second register follows edits to the hook without another MIDI lane.
 const leadVoices: Record<keyof typeof mixes, [wave: number, second: number, ratio: number, body: number, detune: number]> = {
+  "soul-v1": [4, 1, 3, .17, .04],
+  "liquid-v1": [5, 4, 1.007, .21, .075],
+  "drill-v1": [1, 1, 2.72, .15, .028],
+  "afro-v1": [4, 1, 3, .13, 0],
+  "score-v1": [5, 5, 1.004, .20, .1],
   "broken-beat-v4": [1, 4, 2, .13, .035],
   "trap-v3": [1, 1, 2.015, .21, .105],
   "french-house-v3": [4, 5, 2, .23, .064],
@@ -53,7 +63,7 @@ export function voiceEnsemble(id: ArrangementTemplateId, bass: NativePart, keys:
   if (!starterMix(id)) return;
   const [wave, second, ratio, body, detune] = leadVoices[id as keyof typeof mixes];
   const dance = id === "french-house-v3" || id === "synthwave-v3";
-  const tine = id === "broken-beat-v3" || id === "broken-beat-v4";
+  const tine = id === "soul-v1" || id === "broken-beat-v3" || id === "broken-beat-v4";
   if (lead) {
     Object.assign(lead.device.parameters, {
       "operatorA.waveformIndex": wave, "operatorA.gain": dance ? .52 : .56,
@@ -88,7 +98,7 @@ export function voiceEnsemble(id: ArrangementTemplateId, bass: NativePart, keys:
     // Keep the fundamental mono. Some upper partials carry the pulse on
     // small speakers, including under the second half of a long 808 slide.
     Object.assign(bass.device.parameters, {
-      "operatorB.waveformIndex": dance ? 5 : 4, "operatorB.detuneFactor": 2,
+      "operatorB.waveformIndex": dance ? 5 : 4, "operatorB.detuneFactor": id === "liquid-v1" ? 1.013 : 2,
       "operatorB.gain": dance ? .27 : id === "trap-v3" ? .29 : id === "trap-v2" ? .23 : .16, "operatorB.modulationFactorA": .08
     });
   }

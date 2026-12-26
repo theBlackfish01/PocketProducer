@@ -3,7 +3,7 @@
 // into ordinary operations before the step is stored.
 import { z } from "zod";
 import { canonicalHash } from "../domain/hash.js";
-import { barTicks, materializedNotes, NATIVE_PPQ, nativeDocumentSchema, nativeOperationSchema, type NativeDocument, type NativeOperation } from "./model.js";
+import { BEATBOX_PATTERN_SLOTS, barTicks, materializedNotes, NATIVE_PPQ, nativeDocumentSchema, nativeOperationSchema, type NativeDocument, type NativeOperation } from "./model.js";
 import { NativeCorrectableError, NativeUnknownIdError } from "./errors.js";
 import { feelFor, nativeFeelSchema, type CycleGrid, type NativeFeel, type PatternHit } from "./harmony.js";
 import { fillHits, grooveCatalog, grooveDensities, grooveHits, grooveStyles, toBeatbox8, withFill } from "./grooves.js";
@@ -67,7 +67,7 @@ export function compileDrumGroove(raw: DrumGroove, document: NativeDocument): Na
       const steps = toBeatbox8(hits, cycleTicks);
       const motifId = `groove-${canonicalHash([part.id, groove.style, groove.density, bars, label, steps.map((hit) => [hit.tick, hit.pitch])]).slice(0, 12)}`;
       if (!motifIds.has(motifId)) {
-        if (++slots > 5) throw invalid(`${part.name} would need more than five Beatbox8 patterns`, "Use fill none, one cycle length for every section, or a drum kit");
+        if (++slots > BEATBOX_PATTERN_SLOTS) throw invalid(`${part.name} would need more than ${BEATBOX_PATTERN_SLOTS} Beatbox8 patterns`, "Use fill none, one cycle length for every section, or a drum kit");
         motifIds.add(motifId);
         ops.push({ kind: "defineMotif", motif: { id: motifId, partId: part.id, name: `${info.id} ${label}`, lengthTicks: cycleTicks, notes: steps.map((hit, index) => ({ id: `n-${canonicalHash([motifId, index]).slice(0, 24)}`, startTick: hit.tick, durationTicks: 240, pitch: hit.pitch, velocity: 1 })) } });
       }

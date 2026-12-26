@@ -5,8 +5,9 @@ import { NativeCorrectableError, NativeUnknownIdError } from "./errors.js";
 import { diatonicInvert, diatonicShift, feelChangesMaterial, feelFor, nativeFeelSchema, nativeKeySchema, scaleOf } from "./harmony.js";
 
 export const NATIVE_PPQ = 960;
+export const BEATBOX_PATTERN_SLOTS = 28;
 const id = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
-// Curated against the pinned Nexus 0.0.17 schema. Values are SDK field values,
+// Curated against the pinned Nexus 0.0.24 schema. Values are SDK field values,
 // not inferred physical units (for example, compressor.ratio is normalized).
 export const nativeParameterRanges = {
   heisenberg: { gain: [0, 1], tuneSemitones: [-12, 12], playModeIndex: [1, 4], glideMs: [0, 5000], velocityFactor: [0, 1], unisonoCount: [1, 4], unisonoDetuneSemitones: [0, 1], unisonoStereoSpreadFactor: [-1, 1],
@@ -20,7 +21,7 @@ export const nativeParameterRanges = {
   pulverisateur: { gain: [0, 1], tuneSemitones: [-12, 12], playModeIndex: [1, 2], glideTimeMs: [0, 10000], "audio.drive": [0, 1],
     "filter.cutoffFrequencyHz": [18, 15500], "filter.resonance": [0, 1], "filter.filterSpacing": [-1, 1], "filter.modeIndex": [1, 2] },
   gakki: { gain: [0, 1] },
-  beatbox8: { gain: [0, 1], accentAmount: [0, 1], "bassdrum.gain": [0, 1], "bassdrum.tone": [0, 1], "bassdrum.decay": [0, 1], "snaredrum.gain": [0, 1], "snaredrum.tone": [0, 1], "snaredrum.snappy": [0, 1], "openHihat.decay": [0, 1] },
+  beatbox8: { gain: [0, 1], accentAmount: [0, 1], "bassdrum.gain": [0, 1], "bassdrum.tone": [0, 1], "bassdrum.decay": [0, 1], "snaredrum.gain": [0, 1], "snaredrum.tone": [0, 1], "snaredrum.snappy": [0, 1], "openHihat.decay": [0, 1], "openHihat.gain": [0, 1], "closedHihat.gain": [0, 1] },
   audio: {},
   stompboxDelay: { feedbackFactor: [0, 1], mix: [0, 1], stepCount: [1, 7], stepLengthIndex: [1, 3] },
   stompboxReverb: { roomSizeFactor: [0, 1], preDelayTimeMs: [8, 500], feedbackFactor: [0, 1], mix: [0, 1] },
@@ -46,7 +47,7 @@ const note = z.object({ id, startTick: z.number().int().min(0), durationTicks: z
 const point = z.object({ tick: z.number().int().min(0), value: z.number().min(0).max(1), interpolation: z.enum(["step", "linear", "sloped"]).optional(), slope: z.number().min(-1).max(1).optional() }).superRefine((value, context) => { if (value.slope !== undefined && value.interpolation !== "sloped") context.addIssue({ code: "custom", message: "Automation slope requires sloped interpolation" }); });
 export const automatableDeviceFields: Record<string, Set<string>> = {
   heisenberg: new Set(["gain", "glideMs", "velocityFactor", ...["A", "B", "C", "D"].flatMap((operator) => [`operator${operator}.gain`, `operator${operator}.detuneFactor`, `operator${operator}.frequencyOffsetHz`, ...["A", "B", "C", "D"].filter((other) => other !== operator).map((other) => `operator${operator}.modulationFactor${other}`)]), "lfo1.rateNormalized", "lfo2.rateNormalized", "filter.cutoffFrequencyHz", "filter.resonance", "envelopeMain.attackTimeNormalized", "envelopeMain.releaseTimeNormalized"]),
-  pulverisateur: new Set(["gain", "glideTimeMs", "filter.cutoffFrequencyHz", "filter.resonance"]), gakki: new Set(["gain"]), beatbox8: new Set(["gain", "accentAmount", "bassdrum.gain", "bassdrum.tone", "bassdrum.decay", "snaredrum.gain", "snaredrum.tone", "snaredrum.snappy", "openHihat.decay"]), audio: new Set(["gain"])
+  pulverisateur: new Set(["gain", "glideTimeMs", "filter.cutoffFrequencyHz", "filter.resonance"]), gakki: new Set(["gain"]), beatbox8: new Set(["gain", "accentAmount", "bassdrum.gain", "bassdrum.tone", "bassdrum.decay", "snaredrum.gain", "snaredrum.tone", "snaredrum.snappy", "openHihat.decay", "openHihat.gain", "closedHihat.gain"]), audio: new Set(["gain"])
 };
 export const automatableEffectFields = new Set(["mix", "feedbackFactor", "cutoffFrequencyHz", "thresholdDb", "ratio", "attackMs", "releaseMs", "frequencyHz", "postGainDb", "drive", "tone", "postGain", "roomSizeFactor", "filterModulationDepth", "lfoFrequencyHz"]);
 const mixerCompressor = z.object({ thresholdDb: z.number().min(-48).max(0), ratio: z.number().min(1).max(50), attackMs: z.number().min(0.001).max(200), releaseMs: z.number().min(0.001).max(2000), makeupGainDb: z.number().min(-24).max(24), detectionModeIndex: z.union([z.literal(1), z.literal(2)]).default(1), isActive: z.boolean().default(true) });
@@ -83,6 +84,7 @@ const section = z.object({ id, name: z.string().min(1).max(80), startBar: z.numb
 
 export const nativeDocumentSchema = z.object({
   schemaVersion: z.literal(2), ppq: z.literal(NATIVE_PPQ), mixSemantics: z.literal("channel-gain-v1").optional(), title: z.string().min(1).max(120), direction: z.string().min(1).max(32_768), currentObjective: z.string().min(1).max(32_768),
+  projectKey: nativeKeySchema.optional(),
   assumptions: z.array(z.string().max(240)).max(16), tempoBpm: z.number().int().min(40).max(220),
   meter: z.object({ numerator: z.number().int().min(2).max(12), denominator: z.union([z.literal(4), z.literal(8)]) }),
   bars: z.number().int().min(4).max(128), sections: z.array(section).min(1).max(24), parts: z.array(part).min(1).max(24),
@@ -184,7 +186,7 @@ export function assertNativeDeviceMapping(document: NativeDocument): void {
     if (item.device.type !== "beatbox8") continue;
     if (item.notes.length) throw new Error(`Beatbox8 ${item.id} uses on/off pattern slots, not direct MIDI notes. Use edit_native_passage/reuseKitPattern for an existing groove, or replaceMotif on a section-only pattern. Steps use a 240-tick grid, duration 240, velocity 1.`);
     const phrases = document.motifs.filter((value) => value.partId === item.id);
-    if (phrases.length > 5) throw new Error(`Beatbox8 ${item.id} has more than five pattern slots`);
+    if (phrases.length > BEATBOX_PATTERN_SLOTS) throw new Error(`Beatbox8 ${item.id} has more than ${BEATBOX_PATTERN_SLOTS} pattern slots`);
     if (item.placements.some((value) => value.transpose !== 0)) throw new Error(`Beatbox8 ${item.id} cannot transpose fixed drum lanes`);
     for (const phrase of phrases) {
       if (phrase.lengthTicks % 240 !== 0 || phrase.lengthTicks / 240 > 64) throw new Error(`Beatbox8 ${phrase.id} needs 1–64 sixteenth-note steps`);
@@ -201,7 +203,7 @@ export function assertNativeDeviceMapping(document: NativeDocument): void {
 export const nativeOperationSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("setTitle"), title: z.string().min(1).max(120) }),
   z.object({ kind: z.literal("setObjective"), objective: z.string().min(1).max(32_768) }),
-  z.object({ kind: z.literal("setStructure"), bars: z.number().int().min(4).max(128), sections: z.array(section).min(1).max(24), tempoBpm: z.number().int().min(40).max(220).optional() }),
+  z.object({ kind: z.literal("setStructure"), projectKey: nativeKeySchema.nullable().optional(), bars: z.number().int().min(4).max(128), sections: z.array(section).min(1).max(24), tempoBpm: z.number().int().min(40).max(220).optional() }),
   z.object({ kind: z.literal("setMeter"), meter: z.object({ numerator: z.number().int().min(2).max(12), denominator: z.union([z.literal(4), z.literal(8)]) }) }),
   z.object({ kind: z.literal("addPart"), part }),
   z.object({ kind: z.literal("defineMotif"), motif }),
@@ -335,7 +337,10 @@ export function applyNativeOperations(base: NativeDocument, operations: NativeOp
     switch (op.kind) {
       case "setTitle": next.title = op.title; break;
       case "setObjective": next.currentObjective = op.objective; break;
-      case "setStructure": next.bars = op.bars; next.sections = op.sections; if (op.tempoBpm !== undefined) next.tempoBpm = op.tempoBpm; break;
+      case "setStructure":
+        if (op.projectKey === null) delete next.projectKey;
+        else if (op.projectKey !== undefined) next.projectKey = op.projectKey;
+        next.bars = op.bars; next.sections = op.sections; if (op.tempoBpm !== undefined) next.tempoBpm = op.tempoBpm; break;
       case "setMeter": next.meter = op.meter; break;
       case "harmonizeSection": {
         const item = findPart(op.partId), section = next.sections.find((value) => value.id === op.sectionId);

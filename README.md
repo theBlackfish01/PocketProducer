@@ -11,13 +11,20 @@ Pocket Producer won the [Ideation category at Audiotool’s 2026 Let’s Build! 
 
 ## Try an arrangement
 
-Sign in with Audiotool and choose **New session**. Describe the music you want, add a sample or start with one of nine templates.
+Sign in with Audiotool and choose **New session**. Describe the music you want, add a sample or start with one of 14 templates.
 
 | Template preview (MP3) | Style | Tempo |
 | --- | --- | ---: |
 | [Last Table](https://pocketapi-production.up.railway.app/templates/broken-beat-v4.mp3) | Broken beat | 86 BPM |
 | [Counterweight](https://pocketapi-production.up.railway.app/templates/trap-v3.mp3) | Half-time trap | 144 BPM |
+| [Velvet Hour](https://pocketapi-production.up.railway.app/templates/soul-v1.mp3) | Neo-soul | 80 BPM |
+| [Slipstream](https://pocketapi-production.up.railway.app/templates/liquid-v1.mp3) | Liquid drum & bass | 172 BPM |
+| [Night Bus](https://pocketapi-production.up.railway.app/templates/drill-v1.mp3) | UK drill | 142 BPM |
+| [Sundial](https://pocketapi-production.up.railway.app/templates/afro-v1.mp3) | Afro house | 121 BPM |
+| [The Long Crossing](https://pocketapi-production.up.railway.app/templates/score-v1.mp3) | Cinematic electronic | 94 BPM |
 | [Mercury Arcade](https://pocketapi-production.up.railway.app/templates/french-house-v3.mp3) | French house | 118 BPM |
+
+**Build on it** and **Reimagine** fill in a prompt that you can edit before sending. Under **Add sound**, you can audition 40 sound ideas and add them to the prompt. The previews use reference instruments. Listen to the finished project in Audiotool Studio.
 
 To try the edit in the screenshot, open **Choose a template** and click **Use** next to **Last Table**. Leave the prompt blank and click **Create arrangement**.
 

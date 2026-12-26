@@ -1,5 +1,11 @@
 # Text-to-native-music construction pass
 
+### December 26 update
+
+Fourteen arrangements are available. The five new arrangements live in studio-scores.ts. Each declares a project key for Studio, a complete score and a backing without the lead. Existing editions stay available to saved drafts. A blank template request uses the recorded score without inference. The two optional starting suggestions and revision shortcuts edit the draft only. The selected sounds appear as removable chips. Their underlying instructions are part of the draft sent to the producer or to prompt rewriting.
+
+Use **pnpm eval:template-previews studio** to regenerate the five new previews and **pnpm eval:template-previews sounds** for the 40 short sound examples. These use local reference voices. Studio playback remains the listening check for the exported project.
+
 ### Grouping related edits
 
 `compose_native_scene.arrange` accepts one entry per part for up to twelve parts. A scene can define a new pattern, fill several sections with it and shape the sound in the same step. The sound and batch menus accept the same entries via `{kind:"arrangeParts", parts:[...]}`. Use `fill` for complete motif cycles, explicit placements for partial phrases and `notes` for absolute-tick events. A section cannot use both a fill and generated harmony on the same target. An EQ entry adds a parametric insert. New curves use linear interpolation between absolute ticks and normalized values. Use explicit edits to replace existing inserts or curves.
@@ -40,7 +46,7 @@ A generation can opt into one versioned foundation on its first scene. The produ
 
 The library includes *Mercury Arcade* (24-bar French house), *Last Table* (20-bar broken beat), *The Paper Observatory* (20-bar chamber waltz), *Violet Overpass* (20-bar synthwave), *Patio Radio* (16-bar bossa nova), *Tide Almanac* (16-bar drumless ambient), *Switchyard* (20-bar UK garage), *Lantern Sound* (16-bar dub) and *Counterweight* (20-bar trap). Each has an original hook, an answering phrase, a break, a return and a coordinated ending. The matching foundations omit the lead statements. Beatbox8 uses boolean steps. In *Last Table*, the pitched parts supply off-grid timing and the kit channel has an independent accent curve.
 
-Run `pnpm eval:starters` to write the nine full scores, their foundations and the offline Nexus readback manifest into `.local/benchmarks/starter-references-v2/`. To export the original editions to the corresponding `-v1/` directory, run `node --import tsx scripts/export-starter-references.ts --original`. Both exports work offline. Listening comparisons should record which edition was used and whether the listener heard the reference recording or the copied project in Studio.
+Run `pnpm eval:starters` to write the fourteen full scores, their foundations and the offline Nexus readback manifest into `.local/benchmarks/starter-references-v2/`. To export the original editions to the corresponding `-v1/` directory, run `node --import tsx scripts/export-starter-references.ts --original`. Both exports work offline. Listening comparisons should record which edition was used and whether the listener heard the reference recording or the copied project in Studio.
 
 For a selected template, the producer starts with the requested part and section. A direction to rebuild can call for broader changes. When composing a scene, `harmony[].feel: "groove"` follows the drum grid and swing written for that section in the same call. A straight kit, conflicting grooves or a silent drum section give straight timing. An earlier expressive kit requires explicit swing/grid on a follow request. A revision can preserve named drum hits in a kit by section while editing the other voices. An explicit feel remains authoritative. Omitting the field retains the original behavior for replay.
 

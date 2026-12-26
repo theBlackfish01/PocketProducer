@@ -12,7 +12,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@audiotool/nexus": "0.0.17",
+    "@audiotool/nexus": "0.0.24",
     "@base-ui/react": "1.8.0",
     "@fontsource-variable/geist": "5.3.0",
     "@tailwindcss/vite": "4.3.3",

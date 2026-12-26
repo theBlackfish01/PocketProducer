@@ -521,13 +521,19 @@ it("can thin Counterweight's Drop hats when the kick and snare must stay", () =>
     p.motifId === m.id && p.startTick === score.sections[1]!.startBar * 3840) && m.notes.some(n => n.pitch === 36))!;
   const lost = applyNativeOperations(thinned, [{ kind: "replaceMotif", motif: { ...motif, notes: motif.notes.filter(n => n !== motif.notes.find(hit => hit.pitch === 36)) } }]);
   expect(nativeCompletionIssues(lost, brief, "revision", [], score)).toContain("Requested drum hits changed in Drop: " + keep);
+  const mixed = "Keep the slide and the snare";
+  const selective = capturedBrief(mixed + ", vary the hats at the return.", {
+    keep: [briefKeep(mixed, { partId: "bass" }), briefKeep(mixed, { partId: "drums" })]
+  }, score);
+  expect(nativeBriefPreservation(selective, score).namedParts.map(p => p.id)).toEqual(["bass"]);
+  expect(selective.drumKeeps?.[0]?.pitches).toEqual([38, 40]);
   const inKit = "Keep the kick and snare in the kit unchanged";
   const narrow = capturedBrief(inKit + ". " + change, { roles: [briefRole("preserve", "drums", inKit, "Drop"), briefRole("change", "drums", change, "Drop", true)] }, score);
   expect(narrow.rejected).toEqual([]);
   expect(narrow.drumKeeps?.[0]?.pitches).toEqual([35, 36, 38, 40]);
   expect(nativeCompletionIssues(thinned, narrow, "revision", [], score)).toEqual([]);
 
-  for (const all of ["Keep the whole kit unchanged, including the kick and snare", "Keep the entire backing unchanged, including the snare"]) {
+  for (const all of ["Keep the slide and the whole kit including the snare", "Keep the whole kit unchanged, including the kick and snare", "Keep the entire backing unchanged, including the snare"]) {
     const locked = capturedBrief(all, { roles: [briefRole("preserve", "drums", all)] }, score);
     expect(nativeBriefPreservation(locked, score).namedParts.map(p => p.id)).toEqual(["drums"]);
   }

@@ -45,13 +45,26 @@ export const performanceTemplates = [
   performance(newArrangementTemplates[1], "dub-v2", "Offbeat organ, one-drop drums and a reed call that leaves echoes in the gaps."),
   performance(newArrangementTemplates[2], "trap-v2", "A bell rings out alone. Muted keys answer, then a sliding 808 carries the return."),
 ] as const
-export const arrangementTemplates = performanceTemplates.map(template => {
+export const studioTemplates = [
+  { id: "soul-v1", title: "Velvet Hour", style: "Neo-soul", foundationId: "broken-beat-v1", beats: 4, bars: 24, bpm: 80, description: "Late electric piano chords and a warm bass line leave room for a winding reed solo." },
+  { id: "liquid-v1", title: "Slipstream", style: "Liquid drum & bass", foundationId: "two-step-v1", beats: 4, bars: 32, bpm: 172, description: "A rolling break under long bass notes. A rising synth line opens into a half-time interlude." },
+  { id: "drill-v1", title: "Night Bus", style: "UK drill", foundationId: "trap-v1", beats: 4, bars: 24, bpm: 142, description: "A sparse bell motif over gliding sub bass, displaced snares and a three-step hat pattern." },
+  { id: "afro-v1", title: "Sundial", style: "Afro house", foundationId: "french-house-v1", beats: 4, bars: 24, bpm: 121, description: "A wooden mallet plays across the beat. Organ stabs and a second pluck answer in the gaps." },
+  { id: "score-v1", title: "The Long Crossing", style: "Cinematic electronic", foundationId: "tidal-ambient-v1", beats: 4, bars: 24, bpm: 94, description: "A low horn theme over bowed chords and a ticking arpeggio, with a wide final swell." }
+] as const
+export type StudioId = typeof studioTemplates[number]["id"]
+export function isStudioEdition(id: string): id is StudioId {
+  return studioTemplates.some(t => t.id === id)
+}
+
+const returningTemplates = performanceTemplates.map(template => {
   if (template.id === "broken-beat-v3") return { ...template, previousId: template.id, id: "broken-beat-v4" as const,
     description: "A loose kick against a steady backbeat. Warm electric keys and a low brass reply trade places." }
   if (template.id === "trap-v2") return { ...template, previousId: template.id, id: "trap-v3" as const,
     description: "A low bell over a descending 808. A suspended chord hangs until the drums come back." }
   return template
 })
+export const arrangementTemplates = [...returningTemplates, ...studioTemplates]
 export const archivedArrangementTemplates = [...originalArrangementTemplates, ...previousArrangementTemplates,
   ...performanceTemplates.filter(t => t.id === "broken-beat-v3" || t.id === "trap-v2")]
 const editions = [...arrangementTemplates, ...archivedArrangementTemplates]

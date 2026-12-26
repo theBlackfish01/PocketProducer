@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { canonicalHash } from "../domain/hash.js";
 import { NativeCorrectableError } from "./errors.js";
-import { applyNativeOperations, barTicks, materializedNotes, type NativeDocument, type NativeNote, type NativeOperation, type NativePart } from "./model.js";
+import { BEATBOX_PATTERN_SLOTS, applyNativeOperations, barTicks, materializedNotes, type NativeDocument, type NativeNote, type NativeOperation, type NativePart } from "./model.js";
 import type { NativeReview } from "./critique.js";
 import { chordAttacks } from "./harmony.js";
 
@@ -92,7 +92,7 @@ function thinKit(doc: NativeDocument, part: NativePart, affected: Placement[], s
       if (existing) edited.set(motif.id, existing.id);
       else {
         const onlyHere = part.placements.filter(x => x.motifId === motif.id).every(x => x.startTick >= start && x.startTick + x.repeats * motif.lengthTicks <= end);
-        if (!onlyHere && motifs.length >= 5) {
+        if (!onlyHere && motifs.length >= BEATBOX_PATTERN_SLOTS) {
           // Keep this shared fill. Other patterns in the section can still lose hats.
           sharedSlotFull = true;
           continue;
@@ -113,7 +113,7 @@ function thinKit(doc: NativeDocument, part: NativePart, affected: Placement[], s
     }
     p.motifId = edited.get(motif.id)!;
   }
-  if (sharedSlotFull && !edited.size) throw bad("All five drum slots are in use and these patterns also play elsewhere. Use reuseKitPattern for a lighter existing groove, or restKitSection if this section should be silent.");
+  if (sharedSlotFull && !edited.size) throw bad(`All ${BEATBOX_PATTERN_SLOTS} drum slots are in use and these patterns also play elsewhere. Use reuseKitPattern for a lighter existing groove, or restKitSection if this section should be silent.`);
   return ops;
 }
 

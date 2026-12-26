@@ -341,7 +341,8 @@ export function NativeRoom({ projectId, assets, audiotoolConnected, audiotoolAva
     window.requestAnimationFrame(focusDirection)
   }
   const chooseRecipe = (recipe: SoundRecipe) => {
-    setDirection((prior) => `${prior.trim()}\nExplore the ${recipe.name} sound (${recipe.id}) for the ${recipe.role}, and adapt its character to this piece.`)
+    const line = `Explore the ${recipe.name} sound (${recipe.id}) for the ${recipe.role}, and adapt its character to this piece.`
+    setDirection(prior => prior.split("\n").includes(line) ? prior : [prior.trim(), line].filter(Boolean).join("\n"))
     window.requestAnimationFrame(focusDirection)
   }
   const inspectSample = async (name: string) => {

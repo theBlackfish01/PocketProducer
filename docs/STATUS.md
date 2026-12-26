@@ -1,5 +1,15 @@
 # Live implementation status
 
+## Nexus, templates and revision controls — December 26, 2026
+
+The web and core packages now use Nexus 0.0.24. Beatbox8 validation, arrangement tools and copy support 28 patterns per kit. Named snare keeps in a list such as “keep the slide and the snare” leave the hats editable. Studio receives an explicit project key when available. Optional SDK knob details supplement the existing validated fields on direct inspection.
+
+Velvet Hour, Slipstream, Night Bus, Sundial and The Long Crossing bring the picker to 14 current arrangements. The sound drawer has 40 short examples. Template and revision suggestions fill the draft for editing. A blank template still uses the complete score. Audio examples are reference renders. The app does not render the generated mix.
+
+The five formerly rejected slot edits passed offline replay. Of 49 historical scores, 47 reproduced the same hash. The other two had either equivalent note events or changed hats. A separate expressive MIDI edit remains invalid on a step-only kit. The QA account verified twelve new private copies by readback, including slot 28 and a Luna edit. On Night Bus the first edit stalled with the whole kit locked. The follow-up kept all 54 bass notes and 28 snare hits while changing the hats and lead. Studio showed 142 BPM and C Phrygian during playback. Seven local Luna requests across six briefs recorded $0.293863 with no unsettled charges. These runs span development builds.
+
+Local release checks passed with 432 unit and 229 integration cases. The 29 end-to-end, 38 visual and four hosted-mode browser cases passed across runs, including targeted repeats for timeouts. Use an isolated test database and run the suites serially on a busy machine. The existing 50,000-byte tool envelope assertion passed with the shorter descriptions. For production, verify the SDK version, public preview bytes, an as-written arrangement and the private copy receipt.
+
 ## README walkthrough — December 15, 2026
 
 The README now uses Last Table to show how to edit bars 13–18 while keeping the bass unchanged. The screenshot comes from the current web build with the template’s reference score and a demo session. An offline Chromium check verified the section, bass protection and enabled submit button. No generation or copy was submitted. The live app, demo, award page and three MP3 links responded successfully. The MP3s matched the repository files.

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { ArrowRight, Headphones, Plus, Sparkles, Undo2 } from "lucide-react"
+import { ArrowRight, Headphones, Plus, Sparkles, Undo2, X, AudioLines } from "lucide-react"
 import { Button } from "../../components/ui/button"
 import { Textarea } from "../../components/ui/textarea"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../../components/ui/dialog"
@@ -24,7 +24,31 @@ interface Props {
   onTemplate(id: ArrangementTemplateId | null): void
 }
 
+const prompts = [
+  ["New groove", "Vary the drum groove and bass rhythm while keeping the melody."],
+  ["Fuller sound", "Add a quiet supporting voice and a stronger low end. Leave room for the hook."],
+  ["Simplify", "Thin the accompaniment and leave more air between phrases."],
+] as const
+
+// Preserve the existing draft and API format, including when recovering an old session.
+function splitSounds(value: string) {
+  const sounds: { line: string; name: string }[] = []
+  const text = value.split("\n").filter(line => {
+    const match = /^Explore the ([^()\n]{1,60}) sound \([a-z0-9-]+\) for the (?:bass|lead|harmony|texture|drums), and adapt its character to this piece\.$/.exec(line)
+    if (match) sounds.push({ line, name: match[1] })
+    return !match
+  }).join("\n")
+  return { sounds, text }
+}
+
 export function DirectionComposer(props: Props) {
+  const { sounds, text } = splitSounds(props.direction)
+  const suffix = sounds.map(s => s.line).join("\n")
+  const combine = (words: string) => [words, suffix].filter(Boolean).join("\n")
+  const suggest = (words: string) => {
+    props.onDirection(combine(words))
+    requestAnimationFrame(() => document.getElementById("native-direction")?.focus())
+  }
   const [models, setModels] = useState<ProducerModelOption[]>([])
   const [modelsFailed, setModelsFailed] = useState(false)
   const [availabilityAttempt, setAvailabilityAttempt] = useState(0)
@@ -105,9 +129,23 @@ export function DirectionComposer(props: Props) {
     <form id="next-direction-form" hidden={props.active && !draftOpen} className="composer native-composer" onSubmit={(event) => { event.preventDefault(); if (!props.active && !pending && props.canSubmit && !modelUnavailable) props.onSubmit(effectiveModel) }}>
       {props.revision ? <div className="direction-scope"><label>Change scope <select aria-label="Change scope" value={props.sectionId ?? ""} onChange={(event) => props.onSection(event.target.value || null)} disabled={props.busy}><option value="">Whole piece</option>{props.sections.map((section, index) => <option key={section.id} value={section.id} title={section.name}>{String(index + 1).padStart(2, "0")} · {section.name.length > 28 ? `${section.name.slice(0, 27)}…` : section.name}</option>)}</select></label>{props.partName ? <Button type="button" variant="ghost" size="sm" onClick={props.clearPart} aria-label={`Clear change target ${props.partName}`}>{props.partName} ×</Button> : null}</div> : null}
       {!props.revision && !props.active ? <TemplatePicker selected={props.selectedTemplate} onChange={props.onTemplate} disabled={props.busy || pending} /> : null}
+      {!props.active && !text.trim() && props.selectedTemplate ? <div className="direction-ideas">
+        <span>{sounds.length || props.sourceIds.length ? "Adapt this template" : "Blank uses the original"}</span>
+        <button type="button" disabled={props.busy || pending} onClick={() => suggest("Build on this arrangement. Keep its main theme and add a new variation for the return.")}>Build on it</button>
+        <button type="button" disabled={props.busy || pending} onClick={() => suggest("Reimagine this arrangement. Write a new melody over the groove and give the final section a different feel.")}>Reimagine</button>
+      </div> : null}
+      {!props.active && props.revision && !props.partId && !props.direction.trim() ? <div className="direction-ideas">
+        {prompts.map(([label, words]) => <button key={label} type="button" disabled={props.busy || pending} onClick={() => suggest(words)}>{label}</button>)}
+      </div> : null}
+      {sounds.length ? <div className="direction-ideas" role="group" aria-label="Selected sounds">
+        {sounds.map(({name}, index) => <button key={index} aria-label={"Remove " + name} type="button" disabled={props.busy || pending}
+          onClick={() => props.onDirection([text, ...sounds.filter((_, i) => i !== index).map(s => s.line)].filter(Boolean).join("\n"))}>
+          <AudioLines size={14} />{name}<X size={13} />
+        </button>)}
+      </div> : null}
       <label htmlFor="native-direction" className="sr-only">Describe your arrangement</label>
-      <Textarea id="native-direction" value={props.direction} maxLength={32_768} onChange={(event) => {
-        controller.current?.abort(); controller.current = null; setPending(false); setMessage(null); props.onDirection(event.target.value)
+      <Textarea id="native-direction" value={text} maxLength={Math.max(0,32_768 - suffix.length - (suffix ? 1 : 0))} onChange={(event) => {
+        controller.current?.abort(); controller.current = null; setPending(false); setMessage(null); props.onDirection(combine(event.target.value))
       }} placeholder={props.revision ? "A little more movement here. Keep the bass and melody…" : props.selectedTemplate ? "What would you change? Leave this blank to start with the template as arranged." : "Try “Warm house chords, a shuffling beat and a bassline that drops out before the hook.”"} disabled={props.busy} />
       {props.protectedNames.length ? <p className="direction-kept">Keep unchanged: {props.protectedNames.join(", ")}</p> : null}
       <div className="direction-footer"><div className="prompt-helper-actions">
