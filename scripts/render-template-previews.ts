@@ -6,7 +6,7 @@ import { mkdir, rename, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { barTicks, materializedNotes, nativeMusicHash, type NativeDocument } from "@pocket/core";
-import { buildReference, referenceRecipes, starterReferences } from "@pocket/core/test-support";
+import { buildReference, referenceRecipes, starterReferences, numericControl, keysFilter, sendGain } from "@pocket/core/test-support";
 import { starterFamilyId, type ArrangementTemplateId, type StarterFamilyId } from "@pocket/core/templates";
 
 const rate = 32_000, tau = Math.PI * 2;
@@ -135,15 +135,16 @@ function drum(track: Float32Array, start: number, pitch: number, style: StarterF
 }
 // The authored editions use step and linear points. Sample the same lane
 // through sustained notes and releases as well as at note attacks.
-function automation(part: NativeDocument["parts"][number], target: string, fallback: number) {
+// Interpolate in lane space, then decode. A fixed setting is already raw.
+function automation(part: NativeDocument["parts"][number], target: string, fallback: number, decode: (lane: number) => number) {
   const points = part.automation.find(curve => curve.target === target)?.points ?? [];
   let index = -1;
   return (tick: number) => {
     while (points[index + 1] && points[index + 1]!.tick <= tick) index++;
     const a = points[index], b = points[index + 1];
     if (!a) return fallback;
-    if (!b || a.interpolation !== "linear") return a.value;
-    return a.value + (b.value - a.value) * (tick - a.tick) / (b.tick - a.tick);
+    if (!b || a.interpolation !== "linear") return decode(a.value);
+    return decode(a.value + (b.value - a.value) * (tick - a.tick) / (b.tick - a.tick));
   };
 }
 
@@ -188,10 +189,12 @@ function mix(score: NativeDocument, edition: ArrangementTemplateId) {
     const pan = (part.pan + 1) * Math.PI / 4;
     const left = Math.cos(pan), right = Math.sin(pan);
     const sendLevel = (busId: string | undefined) => automation(part, `send.${busId}.gain`,
-      part.sends?.find(s => s.busId === busId)?.gain ?? 0);
+      part.sends?.find(s => s.busId === busId)?.gain ?? 0, x => sendGain.fromAutomationValue(x));
     const roomLevel = sendLevel(score.reverbBus?.id), echoLevel = sendLevel(score.delayBus?.id);
-    const volume = automation(part, "device.gain", part.device.parameters.gain ?? 1);
-    const filter = automation(part, "device.filter.cutoffFrequencyHz", -1);
+    const level = numericControl(part.device.type, "gain");
+    const volume = automation(part, "device.gain", part.device.parameters.gain ?? 1, x => level.fromAutomationValue(x));
+    const cutoff = part.device.parameters["filter.cutoffFrequencyHz"];
+    const filter = automation(part, "device.filter.cutoffFrequencyHz", cutoff ?? -1, x => keysFilter.fromAutomationValue(x));
     const chorus = part.effects.find(fx => fx.type === "stompboxChorus")?.parameters;
     const delay = (chorus?.delayTimeMs ?? 25) * rate / 1000;
     const depth = delay * .22 * (chorus?.lfoModulationDepth ?? .3), speed = tau * (chorus?.lfoFrequencyHz ?? .5) / rate;
@@ -199,8 +202,8 @@ function mix(score: NativeDocument, edition: ArrangementTemplateId) {
     for (let i = 0; i < frames; i++) {
       if (i % 32 === 0) {
         const tick = i / (rate * secondsPerTick), position = filter(tick);
-        const hz = position < 0 ? part.device.parameters["filter.cutoffFrequencyHz"] : 35 * (16_000 / 35) ** position;
-        coefficient = hz === undefined ? 1 : 1 - Math.exp(-tau * hz / rate);
+        const hz = position >= 0 && part.device.type === "heisenberg" ? Number(keysFilter.toText(position)) : position;
+        coefficient = hz < 0 ? 1 : 1 - Math.exp(-tau * hz / rate);
         gain = part.gain * volume(tick);
         wet = roomLevel(tick);
         repeat = echoLevel(tick);
@@ -300,7 +303,7 @@ const references = requested === "sounds" ? referenceRecipes.map(recipe => ({ id
   : requested ? starterReferences.filter(ref => ref.id === requested) : starterReferences;
 if (requested && !references.length) throw new Error("Unknown current template: " + requested);
 for (const ref of references) {
-  const score = "recipe" in ref ? null : buildReference(ref, true, "reference");
+  const score = "recipe" in ref ? null : buildReference(ref);
   const pcm = "recipe" in ref ? study(ref.recipe) : mix(score!, ref.id);
   const destination = resolve(directory, ref.id + ".mp3");
   const tempFile = resolve(directory, "." + ref.id + "-" + randomUUID() + ".mp3");

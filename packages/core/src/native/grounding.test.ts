@@ -81,13 +81,14 @@ describe("remote identities must be grounded", () => {
 });
 
 describe("the starting sketch part is reserved", () => {
-  it("resumes a confirmed pre-calibration template without changing its instruments", async () => {
+  it.each(["reference", "studio-v4"] as const)("resumes a confirmed %s template without changing instruments or automation", async palette => {
     const direction = "Start from the Sundial arrangement.";
     const seed = seedNativeDocument(direction);
     const session = new NativeToolSession({ ...job(), request: { templateId: "afro-v1" } }, seed, false);
-    await session.apply("template-afro-v1", templateOperations(getTemplateReference("afro-v1"), true, seed, "reference"));
+    await session.apply("template-afro-v1", templateOperations(getTemplateReference("afro-v1"), true, seed, palette));
     const prior = structuredClone(session.document);
-    expect(prior.parts.find(p => p.id === "lead")!.device.parameters["filter.cutoffFrequencyHz"]).toBe(2900);
+    expect(prior.parts.find(p => p.id === "lead")!.device.parameters["filter.cutoffFrequencyHz"]).toBe(palette === "reference" ? 2900 : 20688);
+    expect(prior.parts.find(p => p.id === "keys")!.automation[0]!.points[0]!.value).toBe(.30);
     await produceNative({ session, direction, mode: "generation", sources: [], forceFixture: true });
     expect(session.applied).toHaveLength(1);
     expect(session.document).toEqual(prior);

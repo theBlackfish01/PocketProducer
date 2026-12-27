@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { canonicalHash } from "../domain/hash.js";
+import { channelGain, channelPan } from "./automation-values.js";
 import { NativeCorrectableError, NativeUnknownIdError } from "./errors.js";
 import { barTicks, materializedNotes, nativeDocumentSchema, nativeOperationSchema, nativeParameterRanges, type NativeDocument, type NativeOperation } from "./model.js";
 
@@ -34,7 +35,7 @@ export const arrangement = z.array(z.strictObject({
   })).min(1).max(8).optional(),
   curves: z.array(z.strictObject({
     id, target: curve.target, points: rows([point.tick, point.value]).min(2).max(128)
-  })).min(1).max(16).optional().describe("New linear lanes [absoluteTick,value 0..1]. Targets include pan, gain, effect.bite.postGainDb")
+  })).min(1).max(16).optional().describe("Lanes [tick,0..1]. Use gain.linear for fades from part gain. Other targets normalized.")
 })).min(1).max(12);
 export const arrangeParts = z.strictObject({ kind: z.literal("arrangeParts"), parts: arrangement });
 
@@ -83,10 +84,12 @@ export function compileArrangement(document: NativeDocument, edits: z.infer<type
     for (const { id, target: path, points } of curves ?? []) {
       // Known channel aliases only. Preserve device.gain and validate every
       // other path against the actual device, insert chain and sends.
-      const target = path === "channel.pan" ? "pan" : path === "channel.gain" ? "gain" : path;
+      const target = path === "channel.pan" ? "pan" : path === "channel.gain" || path === "gain.linear" ? "gain" : path;
       if (lanes.some(a => a.id === id || a.target === target)) throw invalid(`Curve ${id} or target ${target} already exists on ${partId}`,
         "Use replaceAutomation or editSectionAutomation for an existing lane.");
-      const automation = { id, target, points: points.map(([tick, value]) => ({ tick: tick!, value: value!, interpolation: "linear" as const })) };
+      const automation = { id, target, points: points.map(([tick, value]) => ({
+        tick: tick!, value: path === "gain.linear" ? channelGain.toAutomationValue(value!) : value!, interpolation: "linear" as const
+      })) };
       lanes.push(automation);
       ops.push({ kind: "addAutomation", partId, automation });
     }
@@ -152,6 +155,7 @@ export function inspectScore(document: NativeDocument, raw: unknown) {
     const shown = placements.slice(0, 12);
     return {
       partId, protected: document.protectedPartIds.includes(partId), gain: p.gain, pan: p.pan,
+      automationValues: { gain: channelGain.toAutomationValue(p.gain), pan: channelPan.toAutomationValue(p.pan) },
       events, omittedEvents: notes.length - events.length,
       placements: shown.map(m => ({ ...m, lengthTicks: lengths.get(m.motifId) })), omittedPlacements: placements.length - shown.length,
       effects: p.effects.map(f => [f.id, f.type]), lanes: p.automation.map(a => [a.id, a.target])

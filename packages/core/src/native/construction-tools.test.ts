@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { applyNativeOperations, materializedNotes, nativeDocumentSchema, protectedPartHash } from "./model.js";
+import { applyNativeOperations, automatableDeviceFields, automatableEffectFields, materializedNotes, nativeDocumentSchema, nativeParameterRanges, protectedPartHash } from "./model.js";
 import { seedNativeDocument } from "./producer.js";
 import { batchWithoutSources, compileToolOperations, inspectEditableSound, nativeBatchSchema, NativeInspectionCache, sceneOperations, sceneWithoutSources, soundBatchSchema, themeDevelopmentSchema, sectionSoundSchema } from "./construction-tools.js";
 import { inspectScore } from "./arrangement-tools.js";
 import { discoverNativeCapabilities } from "./catalog.js";
 import { validateNativeOffline } from "./adapter.js";
 import { searchNativeResources } from "./resources.js";
+import { channelGain, channelPan, numericControl, sendGain } from "./automation-values.js";
+import { buildReference, getTemplateReference } from "./starter-references.js";
 
 const scene = { stepKey: "scene", replaceSeed: true, title: "Exact timing", structure: { bars: 4, sections: [{ id: "first", name: "First", startBar: 0, endBar: 2 }, { id: "last", name: "Last", startBar: 2, endBar: 4 }] },
   parts: [{ id: "lead", name: "Lead", role: "melody", device: { type: "heisenberg", parameters: { "filter.cutoffFrequencyHz": 1200 } }, gain: 0.6, pan: 0 }],
@@ -193,6 +195,74 @@ describe("focused construction tools", () => {
     expect(inspectEditableSound(built(), "lead", "operatorA.waveformIndex").device.controls.find((c) => c.parameter === "operatorA.waveformIndex")?.value).toBeNull();
     expect(result.editExample.device).toEqual(built().parts[0]?.device);
   });
+  it("starts a Velvet Hour fade at the actual channel gain and leaves existing lane units alone", async () => {
+    const score = buildReference(getTemplateReference("soul-v1"));
+    const { mix } = inspectEditableSound(score, "keys");
+    expect(mix.gain).toBe(.56);
+    expect(channelGain.fromAutomationValue(mix.automationValues.gain)).toBeCloseTo(.56, 6);
+    expect(channelPan.fromAutomationValue(mix.automationValues.pan)).toBeCloseTo(mix.pan, 6);
+    const points = [[84480, .56], [88320, .30], [92160, .08]];
+    const automation = { id: "home-fade", target: "gain.linear", points: points.map(([tick, value]) => ({ tick, value, interpolation: "linear" })) };
+    const direct = compileToolOperations([{ kind: "addAutomation", partId: "keys", automation }], score);
+    const batch = compileToolOperations([{ kind: "arrangeParts", parts: [{ partId: "keys", curves: [{ ...automation, points }] }] }], score);
+    expect(batch).toEqual(direct);
+    const after = applyNativeOperations(score, batch);
+    const curve = after.parts.find(p => p.id === "keys")!.automation.at(-1)!;
+    expect(curve.target).toBe("gain");
+    expect(curve.points.map(p => channelGain.fromAutomationValue(p.value))).toEqual(points.map(row => expect.closeTo(row[1]!, 6)));
+    expect(compileToolOperations([{ kind: "addAutomation", partId: "keys", automation: curve }], score)).toEqual(direct);
+    await validateNativeOffline(after);
+  }, 15000);
+  it("distinguishes knob position, raw gain and automation values in sound reads", () => {
+    const score = buildReference(getTemplateReference("trap-v3"));
+    for (const detail of ["compact", "full"] as const) {
+      const snare = inspectEditableSound(score, "drums", "snaredrum.snappy", 0, detail).device.controls[0]!;
+      expect(snare.automationValue).toBeCloseTo(.74);
+      if (detail === "full") expect(snare.normalized).not.toBeCloseTo(snare.automationValue!);
+      const mix = inspectEditableSound(score, "lead", "", 0, detail).mix;
+      expect(mix.sends.length).toBeGreaterThan(0);
+      for (const send of mix.sends) {
+        const values: Record<string, number> = mix.automationValues;
+        expect(sendGain.fromAutomationValue(values[`send.${send.busId}.gain`]!)).toBeCloseTo(send.gain, 6);
+      }
+    }
+    const lead = inspectEditableSound(score, "lead", "unisonoDetuneSemitones").device.controls[0]!;
+    expect(lead).toMatchObject({ unit: "semitones", displayUnit: "cents" });
+    const synced = inspectEditableSound(built(), "lead", "lfo1.rateNormalized").device.controls[0]!;
+    expect(synced.automationValue).toBe(.5);
+    expect(synced.display).toBeUndefined();
+  });
+  it("keeps every mapped control within Nexus bounds and verifies its automation scale", () => {
+    for (const [type, fields] of Object.entries(nativeParameterRanges)) {
+      for (const [path, [lo, hi]] of Object.entries(fields)) {
+        const spec = numericControl(type, path);
+        const tolerance = 1e-6 * Math.max(1, Math.abs(lo), Math.abs(hi));
+        expect(lo).toBeGreaterThanOrEqual(spec.range.min - tolerance);
+        expect(hi).toBeLessThanOrEqual(spec.range.max + tolerance);
+        if (!(automatableDeviceFields[type] ?? automatableEffectFields).has(path)) continue;
+        expect(spec.automatable).toBe(true);
+        for (const v of [0, .25, .5, .75, 1]) {
+          const raw = spec.fromAutomationValue(v);
+          expect(spec.fromAutomationValue(spec.toAutomationValue(raw))).toBeCloseTo(raw, 5);
+        }
+      }
+    }
+  });
+  it("validates insert compressor settings against Nexus independently of group compressors", async () => {
+    const base = built();
+    const add = (parameters: Record<string, number>) => compileToolOperations([{
+      kind: "addEffect", partId: "lead", effect: { id: "comp", type: "stompboxCompressor", parameters }
+    }], base);
+    for (const [path, value] of [["attackMs", 0], ["attackMs", 150], ["releaseMs", 800], ["makeupGainDb", 20]] as const)
+      expect(() => add({ [path]: value })).toThrow(/stompboxCompressor/);
+    for (const parameters of [{ attackMs: 1, releaseMs: 1, makeupGainDb: -12 }, { attackMs: 100, releaseMs: 600, makeupGainDb: 12 }]) {
+      const doc = applyNativeOperations(base, add(parameters));
+      await validateNativeOffline(doc);
+      const control = inspectEditableSound(doc, "lead").effects[0]!.controls.find(c => c.parameter === "releaseMs")!;
+      expect(control.automationValue).toBeCloseTo(numericControl("stompboxCompressor", "releaseMs").toAutomationValue(parameters.releaseMs));
+      if (parameters.releaseMs === 1) expect(control.automationClampedTo).toBe(10);
+    }
+  }, 15000);
   it("caches only within a document hash and a producer instance", () => {
     const cache = new NativeInspectionCache(), base = built();
     const scope = { sectionIds: ["first"], soundPartIds: ["lead"] };

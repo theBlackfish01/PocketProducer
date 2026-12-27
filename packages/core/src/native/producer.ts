@@ -593,11 +593,14 @@ export async function produceNative(input: { session: NativeToolSession; directi
     const key = "template-" + selected.id;
     const ref = getTemplateReference(selected.id);
     let operations = templateOperations(ref, !reimagine, input.session.initialDocument);
-    // An interrupted pre-v4 run already committed the old patch values.
-    // apply still checks the complete operation hash and refuses any other drift.
+    // Recover only an exact match for a committed earlier edition. Never
+    // reinterpret its saved automation at copy time or accept unrelated drift.
     const receipt = input.session.applied.find(step => step.key === key);
     if (receipt && receipt.operationHash !== canonicalHash(operations)) {
-      operations = templateOperations(ref, !reimagine, input.session.initialDocument, "reference");
+      for (const palette of ["studio-v4", "reference"] as const) {
+        const previous = templateOperations(ref, !reimagine, input.session.initialDocument, palette);
+        if (receipt.operationHash === canonicalHash(previous)) { operations = previous; break; }
+      }
     }
     // This is an ordinary confirmed step. Draft inspection, cancellation and cold replay share its receipt.
     await input.session.apply(key, operations);
@@ -897,7 +900,7 @@ export async function produceNative(input: { session: NativeToolSession; directi
       model: startingModel,
       tools: [
         tool((raw: unknown) => { const args = z.object({ focus: z.enum(["none", "library", "sdk", "beat-form", "scene", "sound", "batch"]) }).parse(raw); const focus = args.focus === "none" ? "scene" : args.focus; const alreadyActive = focus === (specialistTools === "none" ? "scene" : specialistTools); specialistTools = focus; return { focus, alreadyActive, next: alreadyActive ? "This menu is already active. Use its advertised construction tool now; selecting it again will not reveal additional controls." : "The next call includes the selected tools. none/scene returns to incremental composition; sound offers patch/mix/effect/automation/ambience edits; batch offers the complete operation vocabulary. Existing results remain historical evidence." }; }, { name: "select_native_tools", description: "Menus: scene for composing, sound for mix and passage edits, batch for low-level edits, library or sdk for discovery, beat-form for legacy forms. Inspection and review stay available.", schema: z.object({ focus: z.enum(["none", "library", "sdk", "beat-form", "scene", "sound", "batch"]) }) }),
-        tool(async (raw: unknown) => { const args = soundBatchSchema.parse(raw); return applyAndInspect(args.stepKey, (document) => compileToolOperations(args.operations, document), args.inspect); }, { name: "configure_native_sound", description: "Atomic patch, mix, FX, automation, group or ambience edits. Inspect editable sound for ranges and merge existing values before setDevice. Heisenberg filter.cutoffFrequencyHz is knob position (19848 ≈ 2.4 kHz). Keep recipe brightness unless filtering. applyRecipe sets device and FX. Automation is normalized. Select batch for other edits.", schema: soundBatchSchema }),
+        tool(async (raw: unknown) => { const args = soundBatchSchema.parse(raw); return applyAndInspect(args.stepKey, (document) => compileToolOperations(args.operations, document), args.inspect); }, { name: "configure_native_sound", description: "Atomic mix, FX, group and device edits. Inspect first. Merge for setDevice. Heisenberg filter.cutoffFrequencyHz is knob position (19848 ≈ 2.4 kHz). Keep recipe brightness unless filtering. applyRecipe sets device and FX. Use gain.linear for fades from part gain. Other targets use 0–1 lanes.", schema: soundBatchSchema }),
         tool((raw: unknown) => { const args = soundInspectionSchema.parse(raw); return inspectEditableSound(input.session.document, args.partId, args.query, args.offset); }, { name: "inspect_editable_sound", description: "Read patch, FX, routing, drum limits, merge example and 12 controls with units and automation targets. Filter by query or offset.", schema: soundInspectionSchema }),
         tool(async (raw: unknown) => {
           const args = passageTool.parse(raw);

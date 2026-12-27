@@ -155,7 +155,8 @@ export const nativePresetRecipes: readonly SoundRecipe[] = referenceRecipes.map(
   return { ...recipe, device: { ...device, parameters: { ...device.parameters, "filter.cutoffFrequencyHz": heisenbergCutoff(hz) } } };
 });
 
-export type SoundPalette = "reference" | "studio";
+// v4 had calibrated static patches and the original performance curves.
+export type SoundPalette = "reference" | "studio-v4" | "studio";
 export function recipePatch(id: string, palette: SoundPalette) {
   const recipe = (palette === "reference" ? referenceRecipes : nativePresetRecipes).find(item => item.id === id);
   if (!recipe) throw new Error("Unknown local sound recipe; search resources first");

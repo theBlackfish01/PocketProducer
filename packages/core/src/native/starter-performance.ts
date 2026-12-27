@@ -2,6 +2,8 @@ import type { NativeDocument, NativePart } from "./model.js";
 import type { Starter } from "./starters.js";
 import type { StarterFamilyId } from "./template-catalog.js";
 import { starterMix } from "./starter-mix.js";
+import { keysFilter, numericControl } from "./automation-values.js";
+import { heisenbergCutoff, type SoundPalette } from "./resources.js";
 import { studioBar } from "./studio-scores.js";
 import { isStudioEdition } from "./template-catalog.js";
 import { grooveBar, quietHats } from "./starter-grooves.js";
@@ -167,7 +169,7 @@ const pickups: Partial<Record<KitFamily, KitBar>> = {
   "trap-v1": [[], [8], [2, 6, 12, 13, 14], []]
 };
 
-export function arrangePerformance(p: Performance) {
+export function arrangePerformance(p: Performance, palette: SoundPalette) {
   const { family, input, ticks, bass, keys, lead, drums, voicings, bassLine } = p;
   const tide = family === "tidal-ambient-v1", waltz = family === "chamber-waltz-v1", bossa = family === "bossa-nova-v1";
   const spacious = tide || waltz, reply = replies[family];
@@ -309,6 +311,14 @@ export function arrangePerformance(p: Performance) {
   }
   const end = voicings.length * ticks;
   cutoff.push({ tick: end, value: .30, interpolation: "linear" });
+  if (palette === "studio") {
+    // Open a dark chord around 370 Hz, then leave room for the lift near
+    // 3.4 kHz. Interpolation happens on Heisenberg's logarithmic lane.
+    for (const point of cutoff) {
+      const hz = 370 * (3400 / 370) ** ((point.value - .30) / .64);
+      point.value = keysFilter.toAutomationValue(heisenbergCutoff(hz));
+    }
+  }
   keys.automation.push({ id: "timbre-arc", target: "device.filter.cutoffFrequencyHz", points: cutoff });
   if (lead) {
     leadGain.push({ tick: end, value: spacious ? .28 : .48, interpolation: "linear" });
@@ -321,4 +331,13 @@ export function arrangePerformance(p: Performance) {
     drumGain.sort((a,b) => a.tick - b.tick);
   }
   if (drums) drums.automation.push({ id: "kit-accents", target: "device.gain", points: drumGain });
+  // Keep softer attacks distinct without turning a half-level accent into
+  // an 18 dB dip. Only convert the contours authored in this performance.
+  if (palette === "studio") {
+    for (const [part, points] of [[lead, leadGain], [drums, drumGain]] as const) {
+      if (!part) continue;
+      const gain = numericControl(part.device.type, "gain");
+      for (const point of points) point.value = gain.toAutomationValue(point.value ** 1.5);
+    }
+  }
 }

@@ -1,5 +1,11 @@
 # Text-to-native-music construction pass
 
+### Automation levels and template playback
+
+Use `gain.linear` in a tool's new or replacement part automation or its `arrangeParts` curves to specify ordinary part levels. For a fade on a part at 0.56, start at 0.56 and descend to 0. The tool converts those points through the mixer channel pre-gain descriptor. Stored target `gain` and existing explicit 0–1 lanes retain their Nexus interpretation. For other targets, read `automationValue` or `mix.automationValues` for the fixed setting. Follow an existing lane when present. A knob's `normalized` value may differ. Unknown external preset values remain unknown. A fixed compressor release below 10 ms is valid down to 1 ms, but its automation lane bottoms out at 10 ms.
+
+Only newly constructed performances use the new curves. Replay resolves the exact recorded operation hash for both original and static-calibrated editions. Never adjust existing lanes during synchronization. After editing an authored performance run `pnpm eval:template-previews` and verify the embedded score hashes. The MP3s approximate the sounds using reference voices. Evaluate mixes in Studio.
+
 ### Heisenberg filter settings
 
 Nexus 0.0.24 defines Heisenberg's `filter.cutoffFrequencyHz` as a control position from 33 to 22050. The instrument spreads that range over 6.897131 octaves starting at 32.70 Hz. Sending 2900 directly puts the filter near 61 Hz. In `local-palette-v4`, authored Heisenberg recipes and the Counterweight lead override convert the desired frequency to the nearest position and clamp it at the end stops. The reference preview synth still consumes Hz.

@@ -1,5 +1,11 @@
 # Live implementation status
 
+## Automation and preview calibration — December 27, 2026
+
+Current performances encode lead sends, instrument levels and keyboard filters in Nexus automation units. Rebuilt the 14 current previews. The 40 sound studies and archived template files are unchanged. The old template hashes remain covered by tests. A new tool target, `gain.linear`, converts channel fades before they enter a score. The insert compressor uses Nexus bounds independently of the group compressor.
+
+Two existing private QA projects were checked against their original readbacks, temporarily updated, exported as stereo Studio WAVs and restored. Both original scores matched on reopen. The new Velvet Hour comparison also replays the original keyboard fade as linear gain. Its peak changed from −0.34 to −4.99 dBFS. Sundial retained its −5.82 dBFS peak. Neither new mix reached full scale. The comparisons reused prior Luna edits without new model calls. The other twelve arrangements have offline SDK checks only.
+
 ## Heisenberg filter calibration — December 26, 2026
 
 Audiotool describes Heisenberg cutoff as a knob position despite the Hz suffix. The old wood bell sent 2900, putting the filter near 61 Hz. The v4 palette sets the position for 2900 Hz. New work uses the calibrated recipes. The preview synth, saved copies, archived editions, raw adjustments and normalized automation retain their original values.

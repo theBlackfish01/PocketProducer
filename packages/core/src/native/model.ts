@@ -25,7 +25,7 @@ export const nativeParameterRanges = {
   audio: {},
   stompboxDelay: { feedbackFactor: [0, 1], mix: [0, 1], stepCount: [1, 7], stepLengthIndex: [1, 3] },
   stompboxReverb: { roomSizeFactor: [0, 1], preDelayTimeMs: [8, 500], feedbackFactor: [0, 1], mix: [0, 1] },
-  stompboxCompressor: { thresholdDb: [-24, 0], ratio: [0, 1], attackMs: [0, 200], releaseMs: [0, 1000], makeupGainDb: [0, 24] },
+  stompboxCompressor: { thresholdDb: [-24, 0], ratio: [0, 1], attackMs: [1, 100], releaseMs: [1, 600], makeupGainDb: [-12, 12] },
   stompboxParametricEqualizer: { frequencyHz: [31, 12000], postGainDb: [-12, 12], bandwidthFactor: [0, 1] },
   autoFilter: { cutoffFrequencyHz: [18, 10000], mix: [0, 1], filterModulationDepth: [0, 1] },
   stompboxTube: { drive: [0.1, 12], tone: [-10, 10], postGain: [0, 2] },

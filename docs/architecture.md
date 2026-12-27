@@ -40,6 +40,7 @@ The model chooses musical decisions and deterministic code does the arithmetic (
   - The focused review gets the key, issues and limits, compacted to five issues in its minimal tier.
   - None of it is a completion requirement or a listening claim.
 - **Recipes** (`native/resources.ts`, `local-palette-v4`) include 40 original patches with style tags and effect chains. The prompt gives an ID, role and character for each recipe. Character describes design intent. Heisenberg recipes convert the authored cutoff in Hz to the Studio knob position before constructing a score. The [template mixing notes](template-harmony-and-effects-2026-12-12.md) distinguish reference playback from Audiotool sound.
+- **Automation** uses Nexus lane values in the document. Current templates encode authored filter positions, amplitudes and sends through the parameter descriptors before saving. The reference synth interpolates the lanes before decoding. Sound inspection distinguishes fixed settings, knob travel and lane values. The Studio adapter writes saved points verbatim.
 - **Envelope budget:**
   - The batch menu omits `develop_native_theme` and `shape_native_sections`, whose operations `apply_native_batch` already accepts; they still run if called.
   - Both are ordered with the menu tools so the always-available prefix is unchanged.

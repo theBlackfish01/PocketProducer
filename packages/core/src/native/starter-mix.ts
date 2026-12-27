@@ -1,5 +1,6 @@
 import { barTicks, materializedNotes, type NativeDocument, type NativeOperation, type NativePart } from "./model.js";
 import { heisenbergCutoff, type SoundPalette } from "./resources.js";
+import { sendGain } from "./automation-values.js";
 import { originalArrangementTemplates, previousArrangementTemplates, type arrangementTemplates, type performanceTemplates, type ArrangementTemplateId } from "./template-catalog.js";
 
 // Keep the calibration boundary stable when current editions leave the picker.
@@ -86,7 +87,7 @@ export function voiceEnsemble(id: ArrangementTemplateId, bass: NativePart, keys:
       "envelopeMain.attackTimeNormalized": .015, "envelopeMain.sustainFactor": .39
     });
     if (id === "trap-v3") Object.assign(lead.device.parameters, {
-      "operatorB.gain": .21, "unisonoStereoSpreadFactor": .62, "filter.cutoffFrequencyHz": palette === "studio" ? heisenbergCutoff(2350) : 2350,
+      "operatorB.gain": .21, "unisonoStereoSpreadFactor": .62, "filter.cutoffFrequencyHz": palette !== "reference" ? heisenbergCutoff(2350) : 2350,
       "envelopeMain.decayTimeNormalized": .22, "envelopeMain.releaseTimeNormalized": .27
     });
     lead.pan = .04;
@@ -122,7 +123,7 @@ export function isCharacterEffect(fx: { type: string }) {
 
 // Raise the send on a phrase ending, then leave the return to decay on its
 // own. Read actual lead onsets so a silent foundation gains no empty lanes.
-export function phraseReturns(score: NativeDocument, mix: Pick<Mix, "room" | "echo">, partId = "lead"): NativeOperation[] {
+export function phraseReturns(score: NativeDocument, mix: Pick<Mix, "room" | "echo">, partId: string, palette: SoundPalette): NativeOperation[] {
   if (!score.reverbBus || score.delayBus) return [];
   const notes = materializedNotes(score, partId);
   const bar = barTicks(score), echo = mix.echo;
@@ -147,6 +148,7 @@ export function phraseReturns(score: NativeDocument, mix: Pick<Mix, "room" | "ec
       { tick: off + 120, value: base, interpolation: "linear" });
   }
   if (points.length === 1) return [];
+  if (palette === "studio") for (const point of points) point.value = sendGain.toAutomationValue(point.value);
   const ops: NativeOperation[] = [];
   if (echo) ops.push(
     { kind: "setDelayBus", bus: { id: busId, name: "Phrase echo", stepCount: echo.steps, stepLengthIndex: 1, feedbackFactor: echo.feedback } },

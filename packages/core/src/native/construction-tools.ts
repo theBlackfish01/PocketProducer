@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getParameterSpec, schemaPathToSchemaLocation, type SchemaPath } from "@audiotool/nexus/document";
+import { channelGain, channelPan, numericControl, sendGain } from "./automation-values.js";
 import { canonicalHash } from "../domain/hash.js";
 import { BEATBOX_PATTERN_SLOTS, analyzeNativeSection, applyNativeOperations, barTicks, materializedNotes, NATIVE_PPQ, nativeDocumentSchema, nativeOperationSchema, nativeParameterRanges, automatableDeviceFields, automatableEffectFields, type NativeDocument, type NativeOperation } from "./model.js";
 import { NativeCorrectableError, NativeUnknownIdError } from "./errors.js";
@@ -225,7 +225,15 @@ export function compileToolOperations(operations: ReadonlyArray<unknown>, docume
   const result: NativeOperation[] = [];
   for (const raw of operations) {
     const kind = raw && typeof raw === "object" && "kind" in raw ? raw.kind : null;
-    if (kind !== "chordProgression" && kind !== "applyRecipe" && kind !== "arrangeParts" && kind !== "transposeParts") { result.push(nativeOperationSchema.parse(raw)); continue; }
+    if (kind !== "chordProgression" && kind !== "applyRecipe" && kind !== "arrangeParts" && kind !== "transposeParts") {
+      const op = nativeOperationSchema.parse(raw);
+      if ((op.kind === "addAutomation" || op.kind === "replaceAutomation") && op.automation.target === "gain.linear") {
+        op.automation.target = "gain";
+        for (const point of op.automation.points) point.value = channelGain.toAutomationValue(point.value);
+      }
+      result.push(op);
+      continue;
+    }
     const projected = result.length ? applyNativeOperations(document, result) : document;
     if (kind === "arrangeParts") result.push(...compileArrangement(projected, arrangeParts.parse(raw).parts));
     else if (kind === "transposeParts") result.push(...compileTransposition(projected, transposeParts.parse(raw)));
@@ -430,7 +438,7 @@ export function sceneOperations(raw: unknown, document?: NativeDocument, firstDr
     };
     add(z.array(nativeOperationSchema).parse([...(projected.reverbBus ? [] : [{ kind: "setReverbBus", bus }]),
       ...targets.map(part => ({ kind: "setSend", partId: part.id, busId: bus.id, gain: sendLevel(part) }))]));
-    const returns = mix ? phraseReturns(projected, mix) : solo ? phraseReturns(projected, { room }, solo.id) : [];
+    const returns = mix ? phraseReturns(projected, mix, "lead", patches) : solo ? phraseReturns(projected, { room }, solo.id, patches) : [];
     if (base.length + extra.length + returns.length <= 128) add(returns);
   }
   if (!base.length && !extra.length) throw invalid("This scene changes nothing: the shared space and its sends are already in place", "Continue with the next musical change");
@@ -453,12 +461,21 @@ export const soundBatchSchema = z.object({ stepKey,
 // Nexus describes the knobs, but the native allow-list still controls writes.
 // Some plain fields and parameters with sibling-dependent units have no
 // independent display. A missing descriptor must not block a sound edit.
-function knobInfo(type: string, path: string, value: number | undefined) {
+function knobInfo(type: string, path: string, value: number | undefined, writable: boolean, full: boolean, preset: boolean) {
   try {
-    const spec = getParameterSpec<number>(schemaPathToSchemaLocation(("/" + type + "/" + path.replaceAll(".", "/")) as SchemaPath));
-    if (spec.dependsOn?.length) return {};
-    return { label: spec.name, sdkDefault: spec.defaultValue, ...(value === undefined ? {} :
-      { display: spec.toText(value), normalized: Number(spec.toNormalized(value).toFixed(4)) }) };
+    const spec = numericControl(type, path);
+    // The four synced rate/time controls have context-dependent display
+    // units but use their raw 0–1 values on the lane. Never infer a preset.
+    const fixed = value ?? (full && !preset ? spec.defaultValue : undefined);
+    const lane = writable && spec.automatable && fixed !== undefined ? spec.toAutomationValue(fixed) : undefined;
+    const effective = lane === undefined ? undefined : spec.fromAutomationValue(lane);
+    return {
+      ...(lane === undefined ? {} : { automationValue: Number(lane.toFixed(6)) }),
+      // E.g. a fixed 1 ms compressor release can only reach 10 ms on a lane.
+      ...(effective !== undefined && fixed !== undefined && Math.abs(effective - fixed) > 1e-5 ? { automationClampedTo: effective } : {}),
+      ...(full && !spec.dependsOn?.length ? { label: spec.name, sdkDefault: spec.defaultValue, ...(value === undefined ? {} :
+        { display: spec.toText(value), displayUnit: spec.unit, normalized: Number(spec.toNormalized(value).toFixed(4)) }) } : {})
+    };
   } catch { return {}; }
 }
 
@@ -467,7 +484,9 @@ export function inspectEditableSound(document: NativeDocument, partId: string, q
   const part = document.parts.find((item) => item.id === partId);
   if (!part) throw new NativeUnknownIdError("part", partId);
   const controls = (type: keyof typeof nativeParameterRanges, values: Record<string, number>, prefix: string, allowed: Set<string> | undefined) => Object.entries(nativeParameterRanges[type]).map(([path, range]) => ({
-    ...(detail === "full" ? knobInfo(type, path, values[path]) : {}),
+    ...knobInfo(type, path, values[path] ?? (prefix === "device." && path === "gain" && !part.device.preset
+      ? (document.mixSemantics === "channel-gain-v1" ? 1 : part.gain) : undefined),
+      !!allowed?.has(path), detail === "full", prefix === "device." && !!part.device.preset),
     parameter: path, range, integer: /Index$|Count$/.test(path),
     unit: type === "heisenberg" && path === "filter.cutoffFrequencyHz" ? "SDK position (11042 ≈ 357 Hz, 19848 ≈ 2417 Hz, 22050 open)"
       : /Hz$/.test(path) ? "Hz" : /Ms$/.test(path) ? "ms" : /Db$/.test(path) ? "dB" : /Semitones$/.test(path) ? "semitones" : "SDK value",
@@ -480,11 +499,13 @@ export function inspectEditableSound(document: NativeDocument, partId: string, q
   return { documentHash: canonicalHash(document), partId, protected: document.protectedPartIds.includes(partId),
     device: { type: part.device.type, preset: part.device.preset ?? null, controls: available.slice(offset, offset + 12), totalControls: available.length, nextOffset: offset + 12 < available.length ? offset + 12 : null, query },
     effects: [...part.effects, ...(part.parallel?.effects ?? [])].map((effect) => ({ id: effect.id, type: effect.type, controls: controls(effect.type, effect.parameters, `effect.${effect.id}.`, automatableEffectFields) })),
-    mix: { gain: part.gain, pan: part.pan, automationTargets: ["gain", "pan"], groupId: part.groupId ?? null, sends: part.sends ?? [] },
+    mix: { gain: part.gain, pan: part.pan, automationTargets: ["gain", "pan"], groupId: part.groupId ?? null, sends: part.sends ?? [],
+      automationValues: { gain: channelGain.toAutomationValue(part.gain), pan: channelPan.toAutomationValue(part.pan),
+        ...Object.fromEntries((part.sends ?? []).map(send => [`send.${send.busId}.gain`, sendGain.toAutomationValue(send.gain)])) } },
     automation: part.automation,
     noteContract: part.device.type === "beatbox8" ? { lanes: { kick: 36, snare: 38, closedHat: 42, openHat: 46 }, gridTicks: 240, durationTicks: 240, velocity: 1, maxPatterns: BEATBOX_PATTERN_SLOTS } : { timing: "integer ticks, 960 per quarter note", pitch: "MIDI 0–127", velocity: [0.01, 1] },
     editExample: { kind: "setDevice", partId, device: part.device },
-    guidance: "Patch values use the listed SDK range; automation points use normalized 0–1, not Hz/ms/dB. Merge desired values into the returned device for setDevice; it replaces the patch. Only listed automation targets are writable. SDK discovery paths are not canonical edit paths. This is structural evidence, not heard sound." };
+    guidance: "For addAutomation or arrangeParts fades use gain.linear with part gain. Other lanes use 0–1. Start at mix.automationValues[target] or automationValue, which can differ from the normalized knob. Follow existing curves where present. Merge into the device for setDevice. Only listed targets are writable. Structural evidence only." };
 }
 
 // Local to one producer invocation (and therefore owner/job), invalidated by

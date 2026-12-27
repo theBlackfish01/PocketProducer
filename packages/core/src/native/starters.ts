@@ -190,7 +190,7 @@ export function arrangeStarter(input: Starter, structure: Structure, requestedMe
   const motifs: NativeDocument["motifs"] = [];
   if (!originalArrangementTemplates.some(template => template.id === input.id)) {
     arrangePerformance({ family, input, sections: structure.sections, ticks, bass, keys, lead, drums, motifs,
-      bassLine, voicings, bassFigure: sound.bassFigure, keysFigure: sound.keysFigure, kit: sound.drumBars });
+      bassLine, voicings, bassFigure: sound.bassFigure, keysFigure: sound.keysFigure, kit: sound.drumBars }, patches);
     if (input.supportKeys) accompanyHook(keys, structure.sections, input.arc, voicings, ticks);
     return { parts, motifs, meter, tempo: structure.tempoBpm ?? sound.tempo, space: spacious ? "hall" as const : "room" as const };
   }

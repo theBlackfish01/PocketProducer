@@ -14,6 +14,8 @@ import { symbolicNativeReview, validateNativeReview } from "./critique.js";
 import { compactNativeReviewEvidence } from "./review-evidence.js";
 import { chordAttacks } from "./harmony.js";
 import { heisenbergCutoff } from "./resources.js";
+import { keysFilter, numericControl, sendGain } from "./automation-values.js";
+import { automationValueAt } from "./section.js";
 
 async function expectPreview(id: string, hash: string) {
   const file = await open(resolve(REPOSITORY_ROOT, "apps/web/public/templates", id + ".mp3"), "r");
@@ -393,17 +395,38 @@ describe("current arrangements", () => {
     const recording = buildReference(ref, true, "reference");
     const hash = nativeMusicHash(recording);
     expect(hash).toBe(hashes[ref.id]);
-    // Keep every recorded performance intact, including automation and all
-    // archived patches. Only active Heisenberg tones get new knob positions.
+    // Freeze the old performances and check the old static-only calibration.
+    // New editions may change the values of these curves, never their timing.
     if (arrangementTemplates.some(template => template.id === ref.id)) {
       for (const { device } of recording.parts) {
         const hz = device.parameters["filter.cutoffFrequencyHz"];
         if (device.type === "heisenberg" && hz !== undefined) device.parameters["filter.cutoffFrequencyHz"] = heisenbergCutoff(hz);
       }
+      expect(buildReference(ref, true, "studio-v4")).toEqual(recording);
+      for (const part of recording.parts) for (const curve of part.automation) {
+        const actual = score.parts.find(p => p.id === part.id)!.automation.find(a => a.id === curve.id)!;
+        for (const [i, point] of curve.points.entries()) {
+          const lane = actual.points[i]!.value;
+          if (curve.id === "phrase-space") expect(sendGain.fromAutomationValue(lane)).toBeCloseTo(point.value, 6);
+          else if (curve.id === "timbre-arc") {
+            const hz = Number(keysFilter.toText(keysFilter.fromAutomationValue(lane)));
+            expect(hz).toBeGreaterThan(350);
+            expect(hz).toBeLessThan(3500);
+          } else if (curve.target === "device.gain") {
+            expect(numericControl(part.device.type, "gain").fromAutomationValue(lane)).toBeCloseTo(point.value ** 1.5, 6);
+          } else throw Error("Unexpected template automation " + curve.id);
+          point.value = lane;
+        }
+      }
+      const arc = score.parts.find(p => p.id === "keys")!.automation.find(a => a.id === "timbre-arc")!;
+      expect(Math.max(...arc.points.map(p => p.value)) - Math.min(...arc.points.map(p => p.value))).toBeGreaterThan(.4);
+      const notes = materializedNotes(score, "keys");
+      const dark = notes.filter(n => Number(keysFilter.toText(keysFilter.fromAutomationValue(automationValueAt(arc.points, n.startTick)!))) < 440 * 2 ** ((n.pitch - 69) / 12));
+      expect(dark.length / notes.length).toBeLessThan(.05);
     }
     expect(score).toEqual(recording);
     expect(findArrangementTemplate(ref.id)).toMatchObject({ title: score.title, bpm: score.tempoBpm, beats: score.meter.numerator, bars: score.bars });
-    await expectPreview(ref.id, hash);
+    await expectPreview(ref.id, nativeMusicHash(score));
     const onsets = (part: string, bar: number) => materializedNotes(score, part)
       .filter(n => n.startTick >= bar*ticks && n.startTick < (bar+1)*ticks).map(n => n.startTick % ticks);
     const pocket = score.sections[1]!.startBar, rest = score.sections[2]!, lift = score.sections[3]!;
@@ -512,7 +535,8 @@ describe("current arrangements", () => {
     const kit = materializedNotes(score,"drums"), bass = materializedNotes(score,"bass");
     const inBar = (i: number) => kit.filter(n => Math.floor(n.startTick / ticks) === i);
     const levels = score.parts.find(p => p.id === "drums")!.automation[0]!.points;
-    const level = (tick: number) => levels.findLast(p => p.tick <= tick)!.value;
+    const drumGain = numericControl("beatbox8", "gain");
+    const level = (tick: number) => drumGain.fromAutomationValue(levels.findLast(p => p.tick <= tick)!.value);
     for (const bar of [2,3,4,5,6,7,12,13,14,15,16,17]) {
       const hits = inBar(bar);
       expect(hits.filter(n => n.pitch === 38).map(n => n.startTick % ticks)).toEqual(id === "trap-v3" ? [1920] : [960,2880]);

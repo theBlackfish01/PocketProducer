@@ -7,6 +7,7 @@ import { analyzeNativeMusicality, musicalityChecklist } from "./musicality.js";
 import { symbolicNativeReview, validateNativeReview } from "./critique.js";
 import { NativeCorrectableError } from "./errors.js";
 import { validateNativeOffline } from "./adapter.js";
+import { sendGain } from "./automation-values.js";
 
 const dMinor = { tonic: "D", mode: "minor" } as const;
 const structure = (bars: number, meter = { numerator: 4, denominator: 4 }) => ({ bars, sections: [{ id: "intro", name: "Intro", startBar: 0, endBar: bars / 2 }, { id: "main", name: "Main", startBar: bars / 2, endBar: bars }] , meter });
@@ -75,7 +76,8 @@ describe("symbolic construction shortcuts", () => {
     const [flute, pad] = first.parts;
     expect(flute?.sends?.[0]?.gain).toBe(.08);
     expect(flute?.automation[0]?.target).toBe("send.shared-room.gain");
-    expect(flute?.automation[0]?.points.map(p => p.value)).toEqual([.08, .08, expect.closeTo(.23, 8), expect.closeTo(.23, 8), .08]);
+    expect(flute?.automation[0]?.points.map(p => sendGain.fromAutomationValue(p.value)))
+      .toEqual([.08, .08, .23, .23, .08].map(value => expect.closeTo(value, 8)));
     expect(pad?.sends?.[0]?.gain).toBeCloseTo(.065);
     expect(pad?.effects.some(fx => fx.type === "stompboxReverb")).toBe(true);
     await validateNativeOffline(first);
