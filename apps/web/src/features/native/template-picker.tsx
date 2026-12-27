@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react"
 import { ArrowUpRight, Check, ChevronDown, Pause, Play, X } from "lucide-react"
-import { arrangementTemplates, archivedArrangementTemplates, isStudioEdition, starterFamilyId, type ArrangementTemplate, type ArrangementTemplateId } from "@pocket/core/templates"
+import { arrangementTemplates, archivedArrangementTemplates, templateCover, type ArrangementTemplate, type ArrangementTemplateId } from "@pocket/core/templates"
 import { Button } from "../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "../../components/ui/dialog"
 import { claimAudioPlayback, releaseAudioPlayback } from "../../lib/audio-coordinator"
@@ -71,7 +71,7 @@ function TemplateList({ open, selected, selectedButton, choose }: {
         const chosen = selected === template.id
         const editionTitle = titleFor(template)
         return <li key={template.id} ref={(active ? previewing : chosen) ? currentRow : undefined} className="template-track" aria-current={chosen ? "true" : undefined} data-playing={isPlaying} data-chosen={chosen}>
-          <button type="button" ref={chosen ? selectedButton : undefined} className="template-sleeve template-art" data-cover={isStudioEdition(template.id) ? template.id : starterFamilyId(template.id)}
+          <button type="button" ref={chosen ? selectedButton : undefined} className="template-sleeve template-art" data-cover={templateCover(template.id)}
             aria-label={(isPlaying ? "Pause " : "Play ") + editionTitle} onClick={() => toggle(template.id)}>
             <span className="template-play-symbol">{isPlaying ? <Pause /> : <Play />}</span>
           </button>
@@ -119,7 +119,7 @@ export function TemplatePicker({ selected, onChange, disabled }: {
       <DialogTrigger ref={trigger} aria-label={selected?.title} aria-describedby={selected ? detailsId : undefined}
         render={<Button type="button" variant="outline" size="sm" className="template-trigger" disabled={disabled} />}>
         {selected ? <>
-          <span key={selected.id} className="template-art" data-cover={isStudioEdition(selected.id) ? selected.id : starterFamilyId(selected.id)} aria-hidden="true" />
+          <span key={selected.id} className="template-art" data-cover={templateCover(selected.id)} aria-hidden="true" />
           <span>{selected.title}
             <small id={detailsId}>{arrangementTemplates.some(t => t.id === selected.id) ? selected.style : editionName(selected)} · <span>{selected.bpm} BPM · {selected.bars} bars</span></small>
           </span>
@@ -135,7 +135,9 @@ export function TemplatePicker({ selected, onChange, disabled }: {
       <DialogContent className="template-library" initialFocus={() => selectedButton.current ?? true}>
         <DialogHeader className="template-header">
           <DialogTitle>Arrangement templates</DialogTitle>
-          <DialogDescription>Previews use reference instruments. Sounds can differ in Audiotool.</DialogDescription>
+          <DialogDescription>{selected && archivedArrangementTemplates.some(t => t.id === selected.id)
+            ? "Earlier editions use reference sounds. Current previews come from Audiotool Studio."
+            : "Listen to each arrangement as recorded in Audiotool Studio."}</DialogDescription>
         </DialogHeader>
         <TemplateList open={open} selected={selected?.id} selectedButton={selectedButton} choose={id => { onChange(id); setOpen(false) }} />
       </DialogContent>

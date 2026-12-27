@@ -1,5 +1,23 @@
 # Live implementation status
 
+## Audiotool Studio listening pass — December 27, 2026
+
+The 14 current template previews now use recordings from Audiotool Studio. All 31 earlier editions keep their original files. The [preview workflow](native-text-to-music.md) requires a matching Studio WAV to update public recordings. Offline studies go to `.local/reference-previews`.
+
+Compared excerpts from all 14 pairs and tested four additional variations in one private confusedfish QA project. Each pair shared tempo and master effects. All 18 runs verified the original project contents after restoration. All 28 final stereo recordings stayed below full scale. The 14 revised music hashes match the performances exported from Studio. The local player at `.local/reviews/phrase-studio/listen.html` switches between the old and revised recordings at matched loudness. `Highlights.wav` in the same folder plays the earlier version first for The Paper Observatory, Sundial, Velvet Hour and Mercury Arcade.
+
+The Paper Observatory now brings in the strings earlier and softens the bass entrance. Its first bar went from −52.5 to −31.7 dBFS RMS in the raw Studio recordings. Shortening lead glide from 60 ms to 14 ms in Velvet Hour and 9 ms in Mercury Arcade clarified the pickups. Slipstream kept its longer glide after comparison. These adjustments apply only to the new editions.
+
+Local checks passed for all 454 unit cases (the provider isolation process timed out under load and passed on its own), 10 picker browser tests, TypeScript, lint and the web build. A session with the same name as a template exposed a test selector ambiguity. The test now requests the exact button name. The comparison player decoded all 28 recordings in headless Chromium. No paid generations, new Studio projects or deployment.
+
+## Template phrasing and handoffs — December 27, 2026
+
+The 14 current editions have new score IDs and MP3s. All 31 prior editions remain available to saved drafts. The new versions keep their predecessors’ instrument settings, tempos, meters and lengths. The five newer pieces now have distinct answers in the second half of their four-bar phrases. Four kits have separate pickups and turnarounds. Slipstream carries a half-time pulse through the middle of the break. The other nine edits concentrate on what changes when a melody returns. The lead-free starters still omit the written melody and its replies.
+
+The writing draws on [rhythmic placement](https://github.com/tomascabralh/prod-skills/blob/main/skills/groove/SKILL.md), [motif development](https://github.com/jtydhr88/music-composition-skills/blob/main/plugins/music-composition/skills/mc-development/SKILL.md) and [melodic peaks](https://github.com/owoevan-dev/music-skill/blob/main/skills/music-production/references/climax-and-melody.md). No external skills run in the app. In the five pieces with the most changes, 8 of 128 bars now have no new lead or reply onset, down from 69. This measures the recurring gaps in those arrangements. Sustained notes and the backing can still sound in such bars. There is no density rule for generated music.
+
+Local checks passed for 454 unit tests, 10 template-picker browser tests, lint, TypeScript, the web build and 28 offline Nexus readbacks (full scores and backing tracks). The local listening comparison in `.local/reviews/phrase-study/listen.html` includes all 14 pairs with matched loudness. The A/B recordings use the reference instruments. Check Sundial and Slipstream in Studio before drawing conclusions about the final mix. No live generation, Studio copy or deployment in this pass.
+
 ## Automation and preview calibration — December 27, 2026
 
 Current performances encode lead sends, instrument levels and keyboard filters in Nexus automation units. Rebuilt the 14 current previews. The 40 sound studies and archived template files are unchanged. The old template hashes remain covered by tests. A new tool target, `gain.linear`, converts channel fades before they enter a score. The insert compressor uses Nexus bounds independently of the group compressor.

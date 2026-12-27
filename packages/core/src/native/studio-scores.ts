@@ -36,7 +36,23 @@ const figures: Record<StudioId, [Figure, Figure]> = {
   ]
 };
 
-export function studioBar(id: StudioId, local: number, energy: Reference["sections"][number][2], last: boolean, spare: boolean) {
+// Leave different amounts of air for each hook. A cell is a sixteenth.
+// No pitched note from the written theme belongs in a user's custom backing.
+const pickups: Partial<Record<StudioId, KitBar>> = {
+  "soul-v1": [[], [4,12], [2,7,10,13], [14]],
+  "liquid-v1": [[0,10], [8,12,14], [2,6,9,11,13], []],
+  "drill-v1": [[], [10], [0,3,6,12,13,14], []],
+  "afro-v1": [[0,4,8], [3,6,10], [5,9,11], [2,14]]
+};
+const turns: Partial<Record<StudioId, KitBar>> = {
+  "soul-v1": [[0,6,11], [4,12], [0,3,6,8,10,13], []],
+  "liquid-v1": [[0,7,10], [4,9,12,14], [0,2,5,6,8,11,13,15], []],
+  "drill-v1": [[0,6,11], [10], [0,3,6,8,12,14,15], [4]],
+  "afro-v1": [[0,4,8,12], [3,6,10,13], [0,5,9,11], [2,14]]
+};
+
+export function studioBar(id: StudioId, local: number, energy: Reference["sections"][number][2], last: boolean, spare: boolean, developed: boolean):
+    { kit: KitBar | null | undefined; slot: string; bass: Attack[]; keys: Attack[] } {
   const parity = local % 2;
   const f = figures[id][parity]!;
   const quiet = energy === "break" || energy === "open" || energy === "close";
@@ -57,6 +73,16 @@ export function studioBar(id: StudioId, local: number, energy: Reference["sectio
   const bass: Attack[] = energy === "break" || (energy === "open" && !local) ? []
     : quiet ? [[0, 2070, .74]] : spare ? f.bass.slice(0,1) : f.bass;
   const keys: Attack[] = quiet ? [[0, 3400, .7]] : f.keys;
+  if (developed) {
+    if (quiet && last) return { kit: pickups[id], slot: "pickup", bass, keys: [[0,2120,.71]] };
+    if (energy === "break" && id === "liquid-v1" && local > 0 && !spare)
+      return { kit: [[0],[8],[2,6,10,14],[]], slot: "half", bass, keys };
+    if (!quiet && turn) return { kit: turns[id], slot: "turn", bass,
+      keys: keys.filter(([tick]) => tick < 2600) };
+    if (energy === "break" && (id === "soul-v1" || id === "afro-v1") && !spare) {
+      return { kit: null, slot, bass, keys: f.keys.slice(0, 2) };
+    }
+  }
   return { kit: !last && (energy === "break" || (quiet && !local)) ? null : kit, slot, bass, keys };
 }
 

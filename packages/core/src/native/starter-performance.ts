@@ -169,7 +169,7 @@ const pickups: Partial<Record<KitFamily, KitBar>> = {
   "trap-v1": [[], [8], [2, 6, 12, 13, 14], []]
 };
 
-export function arrangePerformance(p: Performance, palette: SoundPalette) {
+export function arrangePerformance(p: Performance, palette: SoundPalette, developed = false) {
   const { family, input, ticks, bass, keys, lead, drums, voicings, bassLine } = p;
   const tide = family === "tidal-ambient-v1", waltz = family === "chamber-waltz-v1", bossa = family === "bossa-nova-v1";
   const spacious = tide || waltz, reply = replies[family];
@@ -214,10 +214,13 @@ export function arrangePerformance(p: Performance, palette: SoundPalette) {
         continue;
       }
       if (isStudioEdition(input.id)) {
-        const line = studioBar(input.id, local, energy, last, input.pocket === "spare");
+        const line = studioBar(input.id, local, energy, last, input.pocket === "spare", developed);
         if (line.kit) placeKit(p, line.slot, line.kit, bar);
         if (input.bassLine !== "authored") phrase(bass, offset, root, line.bass, level);
-        phrase(keys, offset, chord, line.keys, level, input.id === "soul-v1" ? 21 : 9);
+        for (const [index, attack] of line.keys.entries()) {
+          const pitches = developed && index > 0 ? chord.slice(-2) : chord;
+          phrase(keys, offset, pitches, [attack], level, input.id === "soul-v1" ? 21 : 9);
+        }
         continue;
       }
       if (input.id === "broken-beat-v4" || input.id === "trap-v3") {

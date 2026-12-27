@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { barTicks, materializedNotes, nativeMusicHash, type NativeDocument } from "@pocket/core";
 import { buildReference, referenceRecipes, starterReferences, numericControl, keysFilter, sendGain } from "@pocket/core/test-support";
-import { starterFamilyId, type ArrangementTemplateId, type StarterFamilyId } from "@pocket/core/templates";
+import { backingEdition, starterFamilyId, type ArrangementTemplateId, type StarterFamilyId } from "@pocket/core/templates";
 
 const rate = 32_000, tau = Math.PI * 2;
 type Voice = "round" | "octave" | "bow" | "pad" | "tine" | "bell" | "pluck" | "reed" | "lead" | "ribbon" | "stab" | "muted";
@@ -296,7 +296,11 @@ function study(recipe: typeof referenceRecipes[number]) {
 }
 
 const requested = process.argv[2];
-const directory = resolve("apps/web/public", requested === "sounds" ? "sounds" : "templates");
+// Only a Studio export of the exact performance can replace a published preview.
+// The reference synth remains available for local writing and the sound drawer.
+const studioDir = requested === "sounds" ? undefined : process.env.TEMPLATE_STUDIO_WAV_DIR;
+const directory = requested === "sounds" ? resolve("apps/web/public/sounds")
+  : studioDir ? resolve("apps/web/public/templates") : resolve(".local/reference-previews");
 await mkdir(directory, { recursive: true });
 const references = requested === "sounds" ? referenceRecipes.map(recipe => ({ id: recipe.id, title: recipe.name, recipe }))
   : requested === "studio" ? starterReferences.slice(-5)
@@ -304,12 +308,27 @@ const references = requested === "sounds" ? referenceRecipes.map(recipe => ({ id
 if (requested && !references.length) throw new Error("Unknown current template: " + requested);
 for (const ref of references) {
   const score = "recipe" in ref ? null : buildReference(ref);
-  const pcm = "recipe" in ref ? study(ref.recipe) : mix(score!, ref.id);
+  const hash = score ? nativeMusicHash(score) : ref.id;
+  const ffmpeg = process.env.TEMPLATE_FFMPEG ?? "ffmpeg";
+  let input: Buffer, sampleRate = rate;
+  if (studioDir && score) {
+    sampleRate = 44_100;
+    const path = resolve(studioDir, ref.id + "." + hash + ".wav");
+    const decoded = spawnSync(ffmpeg, ["-v", "error", "-i", path, "-ar", String(sampleRate), "-ac", "2", "-f", "f32le", "pipe:1"],
+      { maxBuffer: 96 * 1024 * 1024 });
+    if (decoded.error || decoded.status !== 0) throw new Error(decoded.error?.message ?? decoded.stderr.toString());
+    input = decoded.stdout;
+    const seconds = score.bars * barTicks(score) * 60 / (score.ppq * score.tempoBpm);
+    const length = input.length / (8 * sampleRate);
+    if (length < seconds - .05 || length > seconds + 3) throw new Error("Unexpected Studio export duration for " + ref.title);
+  } else {
+    const pcm = "recipe" in ref ? study(ref.recipe) : mix(score!, backingEdition(ref.id));
+    input = Buffer.from(pcm.buffer);
+  }
   const destination = resolve(directory, ref.id + ".mp3");
   const tempFile = resolve(directory, "." + ref.id + "-" + randomUUID() + ".mp3");
   try {
-    const ffmpeg = process.env.TEMPLATE_FFMPEG ?? "ffmpeg", input = Buffer.from(pcm.buffer);
-    const raw = ["-f", "f32le", "-ar", String(rate), "-ac", "2", "-i", "pipe:0"];
+    const raw = ["-f", "f32le", "-ar", String(sampleRate), "-ac", "2", "-i", "pipe:0"];
     const measured = spawnSync(ffmpeg, [...raw, "-af", "loudnorm=print_format=json", "-f", "null", "-"], { input, encoding: "utf8" });
     if (measured.error || measured.status !== 0) throw new Error(measured.error?.message ?? measured.stderr);
     const meter = JSON.parse(measured.stderr.slice(measured.stderr.lastIndexOf("{"), measured.stderr.lastIndexOf("}") + 1)) as {input_i: string; input_tp: string};
@@ -318,12 +337,13 @@ for (const ref of references) {
     const encoded = spawnSync(ffmpeg, [
       "-v", "error", "-y", ...raw,
       "-af", "volume=" + gainDb.toFixed(3) + "dB", "-ar", "44100", "-codec:a", "libmp3lame", "-q:a", "4",
-      "-metadata", "title=" + ref.title, "-metadata", "comment=Pocket Producer reference " + (score ? nativeMusicHash(score) : ref.id), tempFile
+      ...(studioDir ? ["-metadata", "album=Pocket Producer / Audiotool Studio"] : []),
+      "-metadata", "title=" + ref.title, "-metadata", "comment=Pocket Producer reference " + hash, tempFile
     ], { input, encoding: "utf8" });
     if (encoded.error || encoded.status !== 0) throw new Error(encoded.error?.message ?? encoded.stderr);
     await rename(tempFile, destination);
   } finally {
     await rm(tempFile, { force: true });
   }
-  console.log(ref.title, String(Math.round(pcm.length / (2 * rate))) + "s");
+  console.log(ref.title, String(Math.round(input.length / (8 * sampleRate))) + "s");
 }

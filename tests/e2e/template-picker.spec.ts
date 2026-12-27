@@ -17,6 +17,7 @@ test("previews the full score on demand, switches tracks and keeps the chosen st
   await page.getByRole("button", { name: "Choose a template" }).click();
   const dialog = page.getByRole("dialog", { name: "Arrangement templates" });
   await expect(dialog.getByRole("listitem")).toHaveCount(14);
+  await expect(dialog.getByText("Listen to each arrangement as recorded in Audiotool Studio.")).toBeVisible();
   expect(loads).toEqual([]);
   await expect(dialog).toHaveCSS("opacity", "1");
   await page.screenshot({ path: evidence + "/desktop-library.png" });
@@ -51,17 +52,17 @@ test("previews the full score on demand, switches tracks and keeps the chosen st
   await transport.getByRole("button", { name: "Play preview" }).click();
   await expect(dialog.getByRole("button", { name: "Pause Tide Almanac" })).toBeVisible();
   await page.screenshot({ path: evidence + "/desktop-playing.png" });
-  expect(new Set(loads)).toEqual(new Set(["/templates/bossa-nova-v3.mp3", "/templates/tidal-ambient-v3.mp3"]));
+  expect(new Set(loads)).toEqual(new Set(["/templates/bossa-nova-v4.mp3", "/templates/tidal-ambient-v4.mp3"]));
   const activeAudio = await player.evaluateHandle((audio: HTMLAudioElement) => audio);
   await dialog.getByRole("button", { name: "Use Tide Almanac", exact: true }).click();
   await expect.poll(() => activeAudio.evaluate(audio => audio.paused && !audio.hasAttribute("src"))).toBe(true);
   await expect(page.locator(".template-library audio")).toHaveCount(0);
   await expect(draft).toHaveValue("Give the lead a quieter ending.");
   await page.reload();
-  await expect(page.getByRole("button", { name: "Tide Almanac" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tide Almanac", exact: true })).toBeVisible();
   await expect(draft).toHaveValue("Give the lead a quieter ending.");
   await page.screenshot({ path: evidence + "/selected-template.png" });
-  await page.getByRole("button", { name: "Tide Almanac" }).click();
+  await page.getByRole("button", { name: "Tide Almanac", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Use Tide Almanac" })).toBeInViewport({ ratio: 1 });
   await expect(dialog.getByText("66 BPM · 4/4 · 16 bars")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -179,7 +180,7 @@ test("the phone library recovers from an unavailable preview and leaves the prom
   await expect(dialog.getByRole("slider", { name: "Seek in Counterweight" })).toBeInViewport({ratio: 1});
   await page.screenshot({ path: evidence + "/phone-last-template.png" });
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
-  const url = "**/templates/synthwave-v3.mp3";
+  const url = "**/templates/synthwave-v4.mp3";
   await page.route(url, route => route.fulfill({ status: 503, body: "" }));
   const play = dialog.getByRole("button", { name: "Play Violet Overpass" });
   await play.click();
@@ -207,10 +208,11 @@ test("the phone library recovers from an unavailable preview and leaves the prom
 });
 
 for (const [templateId, edition, title, current] of [
-  ["chamber-waltz-v1", "original edition", "The Paper Observatory", "chamber-waltz-v3"],
-  ["chamber-waltz-v2", "earlier edition", "The Paper Observatory", "chamber-waltz-v3"],
-  ["broken-beat-v3", "earlier edition", "Last Table", "broken-beat-v4"],
-  ["trap-v2", "earlier edition", "Counterweight", "trap-v3"]
+  ["soul-v1", "original edition", "Velvet Hour", "soul-v2"],
+  ["chamber-waltz-v1", "original edition", "The Paper Observatory", "chamber-waltz-v4"],
+  ["chamber-waltz-v2", "earlier edition", "The Paper Observatory", "chamber-waltz-v4"],
+  ["broken-beat-v3", "earlier edition", "Last Table", "broken-beat-v5"],
+  ["trap-v2", "earlier edition", "Counterweight", "trap-v4"]
 ] as const)
 test(`a draft keeps its ${templateId} recording until a new edition is selected`, async ({ page }) => {
   await page.goto("/");
@@ -225,6 +227,7 @@ test(`a draft keeps its ${templateId} recording until a new edition is selected`
   await expect(chosen).toHaveAccessibleDescription(new RegExp(edition, "i"));
   await chosen.click();
   const dialog = page.getByRole("dialog", { name: "Arrangement templates" });
+  await expect(dialog.getByText(/Earlier editions use reference sounds/)).toBeVisible();
   await dialog.getByRole("button", { name: `Play ${title} (${edition})`, exact: true }).click();
   await expect(dialog.locator("audio")).toHaveAttribute("src", `/templates/${templateId}.mp3`);
   await expect(dialog.getByRole("slider", { name: `Seek in ${title} (${edition})`, exact: true })).toBeEnabled();
@@ -249,8 +252,8 @@ test("submits the chosen arrangement, a custom direction and an owned sound toge
   const checked = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/native/interpretations"));
   const constructed = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/native/constructions"));
   await page.getByRole("button", { name: "Create arrangement", exact: true }).click();
-  expect((await checked).postDataJSON()).toMatchObject({ templateId: "bossa-nova-v3" });
-  expect((await constructed).postDataJSON()).toMatchObject({ templateId: "bossa-nova-v3", sourceAssetIds: [expect.any(String)] });
+  expect((await checked).postDataJSON()).toMatchObject({ templateId: "bossa-nova-v4" });
+  expect((await constructed).postDataJSON()).toMatchObject({ templateId: "bossa-nova-v4", sourceAssetIds: [expect.any(String)] });
   await expect(page.locator(".producer-workspace-header")).toContainText("Version 1", { timeout: 90_000 });
   const id = new URL(page.url()).pathname.split("/")[2]!;
   const state = await (await page.request.get("/api/v1/projects/" + id + "/native")).json() as { current: { document: { sourceAssetIds: string[]; motifs: { id: string }[] } } };

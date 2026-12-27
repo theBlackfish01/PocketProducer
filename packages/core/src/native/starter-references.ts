@@ -3,7 +3,8 @@ import { sceneOperations } from "./construction-tools.js";
 import { applyNativeOperations, type NativeDocument } from "./model.js";
 import { seedNativeDocument } from "./seed.js";
 import type { Starter } from "./starters.js";
-import { archivedArrangementTemplates, arrangementTemplates, newArrangementTemplates, performanceTemplates, revisedArrangementTemplates, type OriginalFamilyId } from "./template-catalog.js";
+import { arrangementTemplates, calibratedTemplates, newArrangementTemplates, performanceTemplates, revisedArrangementTemplates, type OriginalFamilyId } from "./template-catalog.js";
+import { developTheme } from "./phrase-editions.js";
 import { recipePatch, type SoundPalette } from "./resources.js";
 import { isCharacterEffect, starterMix, starterPalette } from "./starter-mix.js";
 
@@ -530,15 +531,17 @@ const counterweight: Reference<"trap-v3"> = {
   ]
 };
 
-export const previousStarterReferences = [...earlyReferences, ...performanceReferences.filter(r =>
-  archivedArrangementTemplates.some(template => template.id === r.id))];
-export const starterReferences = arrangementTemplates.map(template => {
+const calibratedReferences = calibratedTemplates.map(template => {
   const studio = studioReferences.find(r => r.id === template.id);
   if (studio) return studio;
   if (template.id === "broken-beat-v4") return lastTable;
   if (template.id === "trap-v3") return counterweight;
   return performanceReferences.find(r => r.id === template.id)!;
 });
+export const previousStarterReferences = [...earlyReferences, ...performanceReferences.filter(r =>
+  r.id === "broken-beat-v3" || r.id === "trap-v2"), ...calibratedReferences];
+export const starterReferences = arrangementTemplates.map(template =>
+  developTheme(template.id, template.previousId, calibratedReferences.find(ref => ref.id === template.previousId)!));
 
 // Keep the answer in the same room as the other players. Its echo is already
 // written in the rhythm, so do not double it with another delay or reverb.
@@ -556,7 +559,8 @@ function supportingPart(ref: Reference, id: "answer" | "sustain", palette: Sound
         "operatorB.gain": .22, "operatorB.modulationFactorA": .09,
         "envelopeMain.attackTimeNormalized": voice.recipe === "soft-lead" ? .12 : .38,
         unisonoCount: 3, unisonoDetuneSemitones: .09, unisonoStereoSpreadFactor: .82 }
-    : { ...base, "operatorB.detuneFactor": 2 };
+    : { ...base, "operatorB.detuneFactor": 2,
+        ...(ref.id === "chamber-waltz-v4" && id === "answer" ? { "envelopeMain.attackTimeNormalized": .19 } : {}) };
   return { id: part.id, role: part.role, name: voice.name, gain: part.gain, pan: part.pan,
     device: { type: device.type, parameters },
     effects: effects.filter(isCharacterEffect)

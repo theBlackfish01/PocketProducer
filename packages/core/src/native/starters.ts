@@ -4,10 +4,11 @@ import { bassRootLine, parseChordSymbol, voiceProgression } from "./harmony.js";
 import { nativeDocumentSchema, type NativeDocument, type NativePart } from "./model.js";
 import { recipePatch, type SoundPalette } from "./resources.js";
 import type { NativeBrief } from "./brief.js";
-import { arrangementTemplateIds, arrangementTemplates, originalArrangementTemplates, isStudioEdition, studioTemplates, starterFamilyId, type StarterFamilyId } from "./template-catalog.js";
+import { arrangementTemplateIds, arrangementTemplates, backingEdition, originalArrangementTemplates, isStudioEdition, studioTemplates, starterFamilyId, type StarterFamilyId } from "./template-catalog.js";
 import { accompanyHook, arrangePerformance, phrase, type Attack, type KitBar } from "./starter-performance.js";
 import { isCharacterEffect, starterMix, starterPalette, voiceEnsemble } from "./starter-mix.js";
 import { grooveVoicing } from "./starter-grooves.js";
+import { phraseVoicing } from "./phrase-editions.js";
 
 // These version IDs describe musical content. Keep the old definition when publishing a new version.
 export const starterSchema = z.object({
@@ -58,7 +59,8 @@ export function starterSuggestions(direction: string, brief: Pick<NativeBrief, "
     const beats = instrument.beats;
     return pattern.test(requested) && (!brief?.meter || (brief.meter.numerator === beats && brief.meter.denominator === 4)) &&
       !(instrument.kit ? role("absent", "drums") : role("required", "drums"));
-  }).slice(0, 2).map(([id, , reason]) => (isStudioEdition(id) ? id : arrangementTemplates.find(t => t.foundationId === id)!.id) + " (" + reason + ")");
+  }).slice(0, 2).map(([id, , reason]) => arrangementTemplates.find(t =>
+    isStudioEdition(id) ? t.previousId === id : t.foundationId === id)!.id + " (" + reason + ")");
 }
 
 function voice(patches: SoundPalette, id: string, name: string, role: NativePart["role"], recipeId: string, gain: number, pan: number): NativePart {
@@ -139,6 +141,9 @@ const studioVoices = {
 } as const;
 
 export function arrangeStarter(input: Starter, structure: Structure, requestedMeter?: NativeDocument["meter"], patches = starterPalette(input.id)) {
+  const backing = backingEdition(input.id);
+  const developed = backing !== input.id;
+  if (developed) input = { ...input, id: backing };
   const family = starterFamilyId(input.id);
   const edition = studioTemplates.find(t => t.id === input.id);
   const sound = edition ? { ...palette[family], ...studioVoices[edition.id], tempo: edition.bpm } : palette[family];
@@ -175,6 +180,8 @@ export function arrangeStarter(input: Starter, structure: Structure, requestedMe
   if (input.id === "trap-v3" || input.id === "broken-beat-v4") {
     for (const [i, chord] of chords.entries()) voicings[i] = grooveVoicing(input.id, chord.symbol, voicings[i]!);
   }
+  if (developed) for (const [i, chord] of chords.entries())
+    voicings[i] = phraseVoicing(backing, chord.symbol, voicings[i]!);
   const bass = voice(patches, "bass", sound.names[0], "bass", sound.bass, spacious ? .54 : .71, 0);
   const keys = voice(patches, "keys", sound.names[1], "harmony", sound.keys, mix?.keys ?? (spacious ? .50 : .52), -.13);
   const parts = [bass, keys];
@@ -185,12 +192,22 @@ export function arrangeStarter(input: Starter, structure: Structure, requestedMe
   if (mix) {
     keys.effects = keys.effects.filter(isCharacterEffect);
     voiceEnsemble(input.id, bass, keys, lead, patches);
+    // Keep a short scoop on the fast pickups. The full slide obscures
+    // their starts in Studio. Leave older editions and bass glides alone.
+    if (developed && lead && (input.id === "soul-v1" || input.id === "french-house-v3")) {
+      lead.device.parameters.glideMs = input.id === "soul-v1" ? 14 : 9;
+    }
+    if (developed && input.id === "chamber-waltz-v3") {
+      keys.device.parameters["envelopeMain.attackTimeNormalized"] = .36;
+      bass.device.parameters["envelopeMain.attackTimeNormalized"] = .17;
+      bass.gain = .43;
+    }
     if (lead) lead.effects = lead.effects.filter(isCharacterEffect);
   }
   const motifs: NativeDocument["motifs"] = [];
   if (!originalArrangementTemplates.some(template => template.id === input.id)) {
     arrangePerformance({ family, input, sections: structure.sections, ticks, bass, keys, lead, drums, motifs,
-      bassLine, voicings, bassFigure: sound.bassFigure, keysFigure: sound.keysFigure, kit: sound.drumBars }, patches);
+      bassLine, voicings, bassFigure: sound.bassFigure, keysFigure: sound.keysFigure, kit: sound.drumBars }, patches, developed);
     if (input.supportKeys) accompanyHook(keys, structure.sections, input.arc, voicings, ticks);
     return { parts, motifs, meter, tempo: structure.tempoBpm ?? sound.tempo, space: spacious ? "hall" as const : "room" as const };
   }

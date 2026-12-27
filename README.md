@@ -15,16 +15,16 @@ Sign in with Audiotool and choose **New session**. Describe the music you want, 
 
 | Template preview (MP3) | Style | Tempo |
 | --- | --- | ---: |
-| [Last Table](https://pocketapi-production.up.railway.app/templates/broken-beat-v4.mp3) | Broken beat | 86 BPM |
-| [Counterweight](https://pocketapi-production.up.railway.app/templates/trap-v3.mp3) | Half-time trap | 144 BPM |
-| [Velvet Hour](https://pocketapi-production.up.railway.app/templates/soul-v1.mp3) | Neo-soul | 80 BPM |
-| [Slipstream](https://pocketapi-production.up.railway.app/templates/liquid-v1.mp3) | Liquid drum & bass | 172 BPM |
-| [Night Bus](https://pocketapi-production.up.railway.app/templates/drill-v1.mp3) | UK drill | 142 BPM |
-| [Sundial](https://pocketapi-production.up.railway.app/templates/afro-v1.mp3) | Afro house | 121 BPM |
-| [The Long Crossing](https://pocketapi-production.up.railway.app/templates/score-v1.mp3) | Cinematic electronic | 94 BPM |
-| [Mercury Arcade](https://pocketapi-production.up.railway.app/templates/french-house-v3.mp3) | French house | 118 BPM |
+| [Last Table](https://pocketapi-production.up.railway.app/templates/broken-beat-v5.mp3) | Broken beat | 86 BPM |
+| [Counterweight](https://pocketapi-production.up.railway.app/templates/trap-v4.mp3) | Half-time trap | 144 BPM |
+| [Velvet Hour](https://pocketapi-production.up.railway.app/templates/soul-v2.mp3) | Neo-soul | 80 BPM |
+| [Slipstream](https://pocketapi-production.up.railway.app/templates/liquid-v2.mp3) | Liquid drum & bass | 172 BPM |
+| [Night Bus](https://pocketapi-production.up.railway.app/templates/drill-v2.mp3) | UK drill | 142 BPM |
+| [Sundial](https://pocketapi-production.up.railway.app/templates/afro-v2.mp3) | Afro house | 121 BPM |
+| [The Long Crossing](https://pocketapi-production.up.railway.app/templates/score-v2.mp3) | Cinematic electronic | 94 BPM |
+| [Mercury Arcade](https://pocketapi-production.up.railway.app/templates/french-house-v4.mp3) | French house | 118 BPM |
 
-**Build on it** and **Reimagine** fill in a prompt that you can edit before sending. Under **Add sound**, you can audition 40 sound ideas and add them to the prompt. The previews use reference instruments. Listen to the finished project in Audiotool Studio.
+**Build on it** and **Reimagine** fill in a prompt that you can edit before sending. Under **Add sound**, you can audition 40 sound ideas and add them to the prompt. These short sound examples use reference instruments.
 
 To try the edit in the screenshot, open **Choose a template** and click **Use** next to **Last Table**. Leave the prompt blank and click **Create arrangement**.
 
@@ -34,7 +34,7 @@ Select **04 · One more** (bars 13–18) and click **Change this section**. Unde
 
 Click **Make this change**. Each completed edit saves a new version. Open **Versions** to compare it with the original or switch back.
 
-To hear the full arrangement, choose **Copy to Audiotool**, then **Open in Audiotool** and press Play. The previews above use reference instruments, so the Studio mix can sound different.
+The template previews above are recordings of the original arrangements in Audiotool Studio. To hear your own changes, choose **Copy to Audiotool**, then **Open in Audiotool** and press Play.
 
 ## How it works
 

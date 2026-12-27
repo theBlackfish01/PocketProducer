@@ -4,7 +4,7 @@
 
 Use `gain.linear` in a tool's new or replacement part automation or its `arrangeParts` curves to specify ordinary part levels. For a fade on a part at 0.56, start at 0.56 and descend to 0. The tool converts those points through the mixer channel pre-gain descriptor. Stored target `gain` and existing explicit 0–1 lanes retain their Nexus interpretation. For other targets, read `automationValue` or `mix.automationValues` for the fixed setting. Follow an existing lane when present. A knob's `normalized` value may differ. Unknown external preset values remain unknown. A fixed compressor release below 10 ms is valid down to 1 ms, but its automation lane bottoms out at 10 ms.
 
-Only newly constructed performances use the new curves. Replay resolves the exact recorded operation hash for both original and static-calibrated editions. Never adjust existing lanes during synchronization. After editing an authored performance run `pnpm eval:template-previews` and verify the embedded score hashes. The MP3s approximate the sounds using reference voices. Evaluate mixes in Studio.
+Only newly constructed performances use the new curves. Replay resolves the exact recorded operation hash for both original and static-calibrated editions. Never adjust existing lanes during synchronization. After editing an authored performance, check it in Studio and follow the preview procedure below. Verify the embedded score hashes.
 
 ### Heisenberg filter settings
 
@@ -16,7 +16,7 @@ The native document stores SDK positions. Leave direct parameter overrides, exte
 
 Fourteen arrangements are available. The five new arrangements live in studio-scores.ts. Each declares a project key for Studio, a complete score and a backing without the lead. Existing editions stay available to saved drafts. A blank template request uses the recorded score without inference. The two optional starting suggestions and revision shortcuts edit the draft only. The selected sounds appear as removable chips. Their underlying instructions are part of the draft sent to the producer or to prompt rewriting.
 
-Use **pnpm eval:template-previews studio** to regenerate the five new previews and **pnpm eval:template-previews sounds** for the 40 short sound examples. These use local reference voices. Studio playback remains the listening check for the exported project.
+The `studio` argument to `pnpm eval:template-previews` selects just the five titles introduced together here. The `sounds` argument still builds the 40 short examples with local reference voices.
 
 ### Grouping related edits
 
@@ -40,7 +40,7 @@ For a new piece, the interpreter records which instrument the user assigned the 
 
 ### Choosing and hearing a template
 
-New sessions offer nine [arrangements with revised harmony and effects](template-harmony-and-effects-2026-12-12.md) beside the prompt. A saved draft can still audition any of the 17 previous editions it selected, create that exact score or switch to the newer performance. Each edition has its own on-demand stereo MP3, played with reference instruments. The browser loads a single track at a time. Edited projects use the explicit Audiotool copy and listening flow.
+New sessions offer 14 arrangements beside the prompt. A saved draft can still audition any of the 31 previous editions it selected, create that exact score or switch to the newer performance. Current previews use stereo recordings from Audiotool Studio. Earlier editions retain their reference performances. The browser loads a single track at a time. Edited projects use the explicit Audiotool copy and listening flow.
 
 A selection travels with its versioned ID through direction interpretation and job creation. The worker writes that full score as the first recoverable step. With no customization or source it saves the exact arrangement through normal SDK validation, with zero model calls. A custom direction or selected source uses the existing producer and review on the loaded score. A prompt on its own still starts a fresh composition.
 
@@ -48,7 +48,9 @@ The catalog is in `packages/core/src/native/template-catalog.ts`. The hooks and 
 
 Seven arrangements have a drum part. Counterweight pairs a half-time kit with a sliding 808, leaves the bass out of the break and brings back a bell phrase in the return. The two drumless works change register and pass the tune between instruments. The current editions automate instrument gain so their channel faders remain available for mix edits. The settings in `starter-mix.ts` shape shared reverb and phrase endings. Electronic leads feed a timed delay only where the next note leaves space. The waltz, bossa nova and ambient leads send their phrase endings to the room instead.
 
-Run `pnpm eval:template-previews` with FFmpeg on the path (or set `TEMPLATE_FFMPEG` to the binary) to rebuild the nine current recordings. The offline reference instruments follow the written notes, filter and expression curves, pan, automated reverb sends and tempo-synced delay repeats. They approximate selected oscillator shapes, the lower octave and stereo spread. See the [listening comparisons](template-harmony-and-effects-2026-12-12.md) for the limits of that approximation. One constant gain per recording preserves the relative levels of the sections. Each MP3 embeds its score's music hash. Tests check it alongside the editable Nexus structure. A musical change to a published template requires a new version ID.
+To build public previews, set `TEMPLATE_STUDIO_WAV_DIR` to a local directory containing a verified Studio export named `<id>.<nativeMusicHash>.wav` for each score. Run `pnpm eval:template-previews` with FFmpeg on the path (or set `TEMPLATE_FFMPEG` to the binary). Pass a single template ID to encode only that edition. Check the Studio readback before naming the file. The encoder checks its length but cannot infer the score from the audio.
+
+Without `TEMPLATE_STUDIO_WAV_DIR`, the same command writes listening studies to `.local/reference-previews/` and leaves the public template files alone. The offline reference instruments follow the written notes, filter and expression curves, pan, automated reverb sends and tempo-synced delay repeats. They approximate selected oscillator shapes, the lower octave and stereo spread. See the [listening comparisons](template-harmony-and-effects-2026-12-12.md) for the limits of that approximation. One constant gain per recording preserves the relative levels of the sections. Each MP3 embeds its score's music hash. Tests check it alongside the editable Nexus structure. A musical change to a published template requires a new version ID.
 
 ### Original arrangement starters
 

@@ -64,14 +64,33 @@ const returningTemplates = performanceTemplates.map(template => {
     description: "A low bell over a descending 808. A suspended chord hangs until the drums come back." }
   return template
 })
-export const arrangementTemplates = [...returningTemplates, ...studioTemplates]
+export const calibratedTemplates = [...returningTemplates, ...studioTemplates]
+export type CalibratedId = typeof calibratedTemplates[number]["id"]
+// These scores share instrument patches with the prior edition. Keep both
+// scores addressable so a draft always opens with the performance it chose.
+const phraseEditions = {
+  "french-house-v3": "french-house-v4", "broken-beat-v4": "broken-beat-v5",
+  "chamber-waltz-v3": "chamber-waltz-v4", "synthwave-v3": "synthwave-v4",
+  "bossa-nova-v3": "bossa-nova-v4", "tidal-ambient-v3": "tidal-ambient-v4",
+  "two-step-v2": "two-step-v3", "dub-v2": "dub-v3", "trap-v3": "trap-v4",
+  "soul-v1": "soul-v2", "liquid-v1": "liquid-v2", "drill-v1": "drill-v2",
+  "afro-v1": "afro-v2", "score-v1": "score-v2"
+} as const satisfies Record<CalibratedId, string>
+export const arrangementTemplates = calibratedTemplates.map(t => ({ ...t, previousId: t.id, id: phraseEditions[t.id] }))
 export const archivedArrangementTemplates = [...originalArrangementTemplates, ...previousArrangementTemplates,
-  ...performanceTemplates.filter(t => t.id === "broken-beat-v3" || t.id === "trap-v2")]
+  ...performanceTemplates.filter(t => t.id === "broken-beat-v3" || t.id === "trap-v2"), ...calibratedTemplates]
 const editions = [...arrangementTemplates, ...archivedArrangementTemplates]
 export const arrangementTemplateIds = editions.map(template => template.id)
 export type ArrangementTemplate = (typeof editions)[number]
 export type ArrangementTemplateId = ArrangementTemplate["id"]
 export const findArrangementTemplate = (id: unknown) => editions.find(template => template.id === id)
+export function backingEdition(id: ArrangementTemplateId) {
+  return arrangementTemplates.find(t => t.id === id)?.previousId ?? id
+}
+export function templateCover(id: ArrangementTemplateId) {
+  const backing = backingEdition(id)
+  return isStudioEdition(backing) ? backing : starterFamilyId(backing)
+}
 export function starterFamilyId(id: ArrangementTemplateId): StarterFamilyId {
   const template = findArrangementTemplate(id)!
   return "foundationId" in template ? template.foundationId : template.id

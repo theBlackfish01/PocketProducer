@@ -1,7 +1,7 @@
 import { barTicks, materializedNotes, type NativeDocument, type NativeOperation, type NativePart } from "./model.js";
 import { heisenbergCutoff, type SoundPalette } from "./resources.js";
 import { sendGain } from "./automation-values.js";
-import { originalArrangementTemplates, previousArrangementTemplates, type arrangementTemplates, type performanceTemplates, type ArrangementTemplateId } from "./template-catalog.js";
+import { backingEdition, originalArrangementTemplates, previousArrangementTemplates, type CalibratedId, type performanceTemplates, type ArrangementTemplateId } from "./template-catalog.js";
 
 // Keep the calibration boundary stable when current editions leave the picker.
 const preCalibrationIds = new Set<ArrangementTemplateId>([
@@ -18,7 +18,7 @@ type Mix = {
   keys: number; lead: number; kit?: number; snare?: number; room: number;
   echo?: { steps: number; feedback: number; send: number };
 };
-type MixedEdition = (typeof performanceTemplates | typeof arrangementTemplates)[number]["id"];
+type MixedEdition = CalibratedId | (typeof performanceTemplates)[number]["id"];
 const mixes: Record<MixedEdition, Mix> = {
   "soul-v1": { keys: .56, lead: .67, kit: .57, snare: .53, room: .12, echo: { steps: 3, feedback: .14, send: .14 } },
   "liquid-v1": { keys: .56, lead: .75, kit: .58, snare: .55, room: .14, echo: { steps: 3, feedback: .27, send: .22 } },
@@ -39,6 +39,7 @@ const mixes: Record<MixedEdition, Mix> = {
 };
 
 export function starterMix(id: ArrangementTemplateId): Mix | undefined {
+  id = backingEdition(id);
   return Object.hasOwn(mixes, id) ? mixes[id as keyof typeof mixes] : undefined;
 }
 
@@ -71,6 +72,7 @@ function spread(detune: number, width: number) {
 // Operate on the starter's parsed copies only. Keep the recipes shared by
 // older documents and the player's own patches unchanged.
 export function voiceEnsemble(id: ArrangementTemplateId, bass: NativePart, keys: NativePart, lead: NativePart | undefined, palette: SoundPalette) {
+  id = backingEdition(id);
   if (!starterMix(id)) return;
   const [wave, second, ratio, body, detune] = leadVoices[id as keyof typeof mixes];
   const dance = id === "french-house-v3" || id === "synthwave-v3";
