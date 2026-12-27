@@ -151,6 +151,13 @@ describe("focused construction tools", () => {
     expect(next.device.controls.some((c) => first.device.controls.some((a) => a.parameter === c.parameter))).toBe(false);
     expect(inspectEditableSound(built(), "lead", "filter").device.controls.every((c) => c.parameter.includes("filter"))).toBe(true);
   });
+  it("leaves an explicit Heisenberg knob position alone when overriding a calibrated recipe", () => {
+    const parts = [{ ...scene.parts[0], recipe: "ember-reed" }];
+    const score = applyNativeOperations(seedNativeDocument("Reed"), sceneOperations({ ...scene, parts }));
+    const parameters = score.parts[0]!.device.parameters;
+    expect(parameters["operatorA.gain"]).toBeDefined();
+    expect(parameters["filter.cutoffFrequencyHz"]).toBe(1200);
+  });
   it("maps the exact-tick scene through the pinned offline Nexus validator", async () => {
     const result = await validateNativeOffline(built());
     expect(result.readback.noteEntities).toBeGreaterThan(0);
@@ -182,7 +189,7 @@ describe("focused construction tools", () => {
   });
   it("returns only canonical writable sound controls without inventing defaults", () => {
     const result = inspectEditableSound(built(), "lead");
-    expect(result.device.controls.find((c) => c.parameter === "filter.cutoffFrequencyHz")).toMatchObject({ value: 1200, unit: "Hz", automationTarget: "device.filter.cutoffFrequencyHz", sdkDefault: expect.any(Number), display: expect.any(String), normalized: expect.any(Number) });
+    expect(result.device.controls.find((c) => c.parameter === "filter.cutoffFrequencyHz")).toMatchObject({ value: 1200, unit: expect.stringContaining("SDK position"), automationTarget: "device.filter.cutoffFrequencyHz", sdkDefault: expect.any(Number), display: expect.any(String), normalized: expect.any(Number) });
     expect(inspectEditableSound(built(), "lead", "operatorA.waveformIndex").device.controls.find((c) => c.parameter === "operatorA.waveformIndex")?.value).toBeNull();
     expect(result.editExample.device).toEqual(built().parts[0]?.device);
   });

@@ -5,8 +5,8 @@ import { subBass } from "./template-sub-bass.js";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import { nativePresetRecipes, barTicks, materializedNotes, nativeMusicHash, type NativeDocument } from "@pocket/core";
-import { buildReference, starterReferences } from "@pocket/core/test-support";
+import { barTicks, materializedNotes, nativeMusicHash, type NativeDocument } from "@pocket/core";
+import { buildReference, referenceRecipes, starterReferences } from "@pocket/core/test-support";
 import { starterFamilyId, type ArrangementTemplateId, type StarterFamilyId } from "@pocket/core/templates";
 
 const rate = 32_000, tau = Math.PI * 2;
@@ -266,7 +266,7 @@ function mix(score: NativeDocument, edition: ArrangementTemplateId) {
 
 // Short, approximate patch studies using the same offline synth as the template previews.
 // These are build assets only. A submitted score is never rendered on the server.
-function study(recipe: typeof nativePresetRecipes[number]) {
+function study(recipe: typeof referenceRecipes[number]) {
   const track = new Float32Array(rate * 4), patch: Record<string, number> = recipe.device.parameters;
   if (recipe.role === "drums") {
     for (const cell of [0, 3, 4, 6, 8, 10, 12, 14, 15, 16, 20, 22, 24]) {
@@ -295,12 +295,12 @@ function study(recipe: typeof nativePresetRecipes[number]) {
 const requested = process.argv[2];
 const directory = resolve("apps/web/public", requested === "sounds" ? "sounds" : "templates");
 await mkdir(directory, { recursive: true });
-const references = requested === "sounds" ? nativePresetRecipes.map(recipe => ({ id: recipe.id, title: recipe.name, recipe }))
+const references = requested === "sounds" ? referenceRecipes.map(recipe => ({ id: recipe.id, title: recipe.name, recipe }))
   : requested === "studio" ? starterReferences.slice(-5)
   : requested ? starterReferences.filter(ref => ref.id === requested) : starterReferences;
 if (requested && !references.length) throw new Error("Unknown current template: " + requested);
 for (const ref of references) {
-  const score = "recipe" in ref ? null : buildReference(ref);
+  const score = "recipe" in ref ? null : buildReference(ref, true, "reference");
   const pcm = "recipe" in ref ? study(ref.recipe) : mix(score!, ref.id);
   const destination = resolve(directory, ref.id + ".mp3");
   const tempFile = resolve(directory, "." + ref.id + "-" + randomUUID() + ".mp3");

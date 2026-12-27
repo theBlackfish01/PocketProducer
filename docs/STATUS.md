@@ -1,5 +1,13 @@
 # Live implementation status
 
+## Heisenberg filter calibration — December 26, 2026
+
+Audiotool describes Heisenberg cutoff as a knob position despite the Hz suffix. The old wood bell sent 2900, putting the filter near 61 Hz. The v4 palette sets the position for 2900 Hz. New work uses the calibrated recipes. The preview synth, saved copies, archived editions, raw adjustments and normalized automation retain their original values.
+
+Four private QA projects passed fresh Studio readback. Two matched instrument tests compared the same notes across all 14 current leads. At MIDI 84, velocity 0.76, the corrected peak rose by 18.7–44.5 dB. A fixed cutoff control stayed at −16.1 dBFS. Two full replays used the original Luna edits from Velvet Hour and Sundial. In Studio WAV exports, the reed and mallet lines were audible over the backing. New mix peaks were −0.34 and −5.82 dBFS. The other 12 templates had instrument checks only.
+
+`pnpm check` passed with 435 unit tests. Of 229 integration cases, one maintenance test hit its five-second timeout. Its entire 19-case file passed on repeat with the same limit. The focused sound tool size test passed again after the guidance update. No new model calls. The approved 20 private QA projects are now accounted for.
+
 ## Nexus, templates and revision controls — December 26, 2026
 
 The web and core packages now use Nexus 0.0.24. Beatbox8 validation, arrangement tools and copy support 28 patterns per kit. Named snare keeps in a list such as “keep the slide and the snare” leave the hats editable. Studio receives an explicit project key when available. Optional SDK knob details supplement the existing validated fields on direct inspection.

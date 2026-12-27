@@ -1,11 +1,11 @@
 import { studioReferences } from "./studio-scores.js";
 import { sceneOperations } from "./construction-tools.js";
-import { applyNativeOperations } from "./model.js";
+import { applyNativeOperations, type NativeDocument } from "./model.js";
 import { seedNativeDocument } from "./seed.js";
 import type { Starter } from "./starters.js";
 import { archivedArrangementTemplates, arrangementTemplates, newArrangementTemplates, performanceTemplates, revisedArrangementTemplates, type OriginalFamilyId } from "./template-catalog.js";
-import { readNativeRecipe } from "./resources.js";
-import { isCharacterEffect, starterMix } from "./starter-mix.js";
+import { recipePatch, type SoundPalette } from "./resources.js";
+import { isCharacterEffect, starterMix, starterPalette } from "./starter-mix.js";
 
 // Original reference melodies. The producer can load their notes without copying them into its prompt.
 // Positions and lengths are in quarter notes, including the waltz.
@@ -542,13 +542,13 @@ export const starterReferences = arrangementTemplates.map(template => {
 
 // Keep the answer in the same room as the other players. Its echo is already
 // written in the rhythm, so do not double it with another delay or reverb.
-function supportingPart(ref: Reference, id: "answer" | "sustain") {
+function supportingPart(ref: Reference, id: "answer" | "sustain", palette: SoundPalette) {
   const voice = id === "answer" ? ref.countervoice! : ref.sustain!;
   const part = { id, role: "texture", name: voice.name, recipe: voice.recipe,
     gain: id === "sustain" ? ref.sustain!.gain : starterMix(ref.id) ? .46 : .38,
     pan: id === "sustain" ? -.24 : ref.id.startsWith("broken-beat-") ? -.32 : .34 };
   if (!starterMix(ref.id)) return part;
-  const { device, effects } = readNativeRecipe(voice.recipe);
+  const { device, effects } = recipePatch(voice.recipe, palette);
   const pad = id === "sustain" && voice.recipe !== "lofi-keys";
   const base: Record<string, number> = device.parameters;
   const parameters = pad
@@ -563,7 +563,7 @@ function supportingPart(ref: Reference, id: "answer" | "sustain") {
       .map((fx, i) => ({ ...fx, id: `fx-${i+1}` })) };
 }
 
-export function referenceScene(ref: Reference, includeMelody = true) {
+export function referenceScene(ref: Reference, includeMelody = true, palette = starterPalette(ref.id)) {
   let cursor = 0;
   const sections = ref.sections.map(([name, bars, , intent], i) => {
     const startBar = cursor;
@@ -574,8 +574,8 @@ export function referenceScene(ref: Reference, includeMelody = true) {
   return {
     stepKey: "initial-arrangement", title: ref.title, structure: { bars: cursor, sections, tempoBpm: ref.bpm, ...(ref.projectKey ? {projectKey: ref.projectKey} : {}) },
     starter: { id: ref.id, chords: ref.chords, arc: ref.sections.map(s => s[2]), landing: ref.landing, lead: true },
-    parts: includeMelody ? [...(ref.countervoice ? [supportingPart(ref, "answer")] : []),
-      ...(ref.sustain ? [supportingPart(ref, "sustain")] : [])] : [],
+    parts: includeMelody ? [...(ref.countervoice ? [supportingPart(ref, "answer", palette)] : []),
+      ...(ref.sustain ? [supportingPart(ref, "sustain", palette)] : [])] : [],
     patterns: statements.map(s => ({
       id: s.id, name: s.name, partId: s.part ?? "lead", lengthTicks: s.bars * ref.beats * 960,
       ...(s.parent ? { derivedFromMotifId: s.parent, familyId: s.parent } : {}),
@@ -585,9 +585,13 @@ export function referenceScene(ref: Reference, includeMelody = true) {
   };
 }
 
-export function buildReference(ref: Reference, includeMelody = true) {
+export function templateOperations(ref: Reference, includeMelody: boolean, seed: NativeDocument, palette = starterPalette(ref.id)) {
+  return sceneOperations(referenceScene(ref, includeMelody, palette), seed, undefined, palette);
+}
+
+export function buildReference(ref: Reference, includeMelody = true, palette = starterPalette(ref.id)) {
   const seed = seedNativeDocument(ref.direction);
-  return applyNativeOperations(seed, sceneOperations(referenceScene(ref, includeMelody), seed));
+  return applyNativeOperations(seed, templateOperations(ref, includeMelody, seed, palette));
 }
 
 export function getTemplateReference(id: Starter["id"]) {

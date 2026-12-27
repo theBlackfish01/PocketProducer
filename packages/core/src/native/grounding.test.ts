@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { JobRecord } from "../db/repository.js";
 import { NativeCorrectableError } from "./errors.js";
 import { libraryFailure, NativeLibraryError, type NativeLibrary } from "./library.js";
-import { NativeToolSession, nativeCompletionIssues, seedNativeDocument } from "./producer.js";
+import { NativeToolSession, nativeCompletionIssues, produceNative, seedNativeDocument } from "./producer.js";
+import { getTemplateReference, templateOperations } from "./starter-references.js";
 import { applyNativeOperations, type NativeOperation } from "./model.js";
 import { capturedBrief } from "../test-support.js";
 
@@ -80,6 +81,17 @@ describe("remote identities must be grounded", () => {
 });
 
 describe("the starting sketch part is reserved", () => {
+  it("resumes a confirmed pre-calibration template without changing its instruments", async () => {
+    const direction = "Start from the Sundial arrangement.";
+    const seed = seedNativeDocument(direction);
+    const session = new NativeToolSession({ ...job(), request: { templateId: "afro-v1" } }, seed, false);
+    await session.apply("template-afro-v1", templateOperations(getTemplateReference("afro-v1"), true, seed, "reference"));
+    const prior = structuredClone(session.document);
+    expect(prior.parts.find(p => p.id === "lead")!.device.parameters["filter.cutoffFrequencyHz"]).toBe(2900);
+    await produceNative({ session, direction, mode: "generation", sources: [], forceFixture: true });
+    expect(session.applied).toHaveLength(1);
+    expect(session.document).toEqual(prior);
+  });
   it("rejects new music in the empty seed part or a re-added seed id, naming the fix", async () => {
     const session = new NativeToolSession(job(), seedNativeDocument("A melody"), false);
     for (const operations of [

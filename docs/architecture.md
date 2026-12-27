@@ -39,7 +39,7 @@ The model chooses musical decisions and deterministic code does the arithmetic (
   - The producer checklist carries a compact form once music exists (key, layers per section, five notes).
   - The focused review gets the key, issues and limits, compacted to five issues in its minimal tier.
   - None of it is a completion requirement or a listening claim.
-- **Recipes** (`native/resources.ts`, `local-palette-v3`): 20 original parameter recipes with style tags and effect chains. The prompt gives an ID, role and character for each recipe. Character describes design intent. The [template mixing notes](template-harmony-and-effects-2026-12-12.md) distinguish reference playback from Audiotool sound.
+- **Recipes** (`native/resources.ts`, `local-palette-v4`) include 40 original patches with style tags and effect chains. The prompt gives an ID, role and character for each recipe. Character describes design intent. Heisenberg recipes convert the authored cutoff in Hz to the Studio knob position before constructing a score. The [template mixing notes](template-harmony-and-effects-2026-12-12.md) distinguish reference playback from Audiotool sound.
 - **Envelope budget:**
   - The batch menu omits `develop_native_theme` and `shape_native_sections`, whose operations `apply_native_batch` already accepts; they still run if called.
   - Both are ordered with the menu tools so the always-available prefix is unchanged.

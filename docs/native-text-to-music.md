@@ -1,5 +1,11 @@
 # Text-to-native-music construction pass
 
+### Heisenberg filter settings
+
+Nexus 0.0.24 defines Heisenberg's `filter.cutoffFrequencyHz` as a control position from 33 to 22050. The instrument spreads that range over 6.897131 octaves starting at 32.70 Hz. Sending 2900 directly puts the filter near 61 Hz. In `local-palette-v4`, authored Heisenberg recipes and the Counterweight lead override convert the desired frequency to the nearest position and clamp it at the end stops. The reference preview synth still consumes Hz.
+
+The native document stores SDK positions. Leave direct parameter overrides, external presets, normalized automation, other instruments and saved revisions untouched. Earlier archived template editions keep their original settings. On recovery, a pre-calibration template step can replay only if its full operation hash matches the saved receipt. Never recalibrate at copy time.
+
 ### December 26 update
 
 Fourteen arrangements are available. The five new arrangements live in studio-scores.ts. Each declares a project key for Studio, a complete score and a backing without the lead. Existing editions stay available to saved drafts. A blank template request uses the recorded score without inference. The two optional starting suggestions and revision shortcuts edit the draft only. The selected sounds appear as removable chips. Their underlying instructions are part of the draft sent to the producer or to prompt rewriting.

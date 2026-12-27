@@ -13,6 +13,7 @@ import { starterSuggestions } from "./starters.js";
 import { symbolicNativeReview, validateNativeReview } from "./critique.js";
 import { compactNativeReviewEvidence } from "./review-evidence.js";
 import { chordAttacks } from "./harmony.js";
+import { heisenbergCutoff } from "./resources.js";
 
 async function expectPreview(id: string, hash: string) {
   const file = await open(resolve(REPOSITORY_ROOT, "apps/web/public/templates", id + ".mp3"), "r");
@@ -388,8 +389,19 @@ describe("current arrangements", () => {
   };
   for (const ref of [...previousStarterReferences, ...starterReferences]) it(`keeps ${ref.id}'s recorded performance editable, including its breaks and replies`, async () => {
     const family = starterFamilyId(ref.id);
-    const score = buildReference(ref), hash = nativeMusicHash(score), ticks = barTicks(score);
+    const score = buildReference(ref), ticks = barTicks(score);
+    const recording = buildReference(ref, true, "reference");
+    const hash = nativeMusicHash(recording);
     expect(hash).toBe(hashes[ref.id]);
+    // Keep every recorded performance intact, including automation and all
+    // archived patches. Only active Heisenberg tones get new knob positions.
+    if (arrangementTemplates.some(template => template.id === ref.id)) {
+      for (const { device } of recording.parts) {
+        const hz = device.parameters["filter.cutoffFrequencyHz"];
+        if (device.type === "heisenberg" && hz !== undefined) device.parameters["filter.cutoffFrequencyHz"] = heisenbergCutoff(hz);
+      }
+    }
+    expect(score).toEqual(recording);
     expect(findArrangementTemplate(ref.id)).toMatchObject({ title: score.title, bpm: score.tempoBpm, beats: score.meter.numerator, bars: score.bars });
     await expectPreview(ref.id, hash);
     const onsets = (part: string, bar: number) => materializedNotes(score, part)

@@ -4,11 +4,11 @@ import { canonicalHash } from "../domain/hash.js";
 import { BEATBOX_PATTERN_SLOTS, analyzeNativeSection, applyNativeOperations, barTicks, materializedNotes, NATIVE_PPQ, nativeDocumentSchema, nativeOperationSchema, nativeParameterRanges, automatableDeviceFields, automatableEffectFields, type NativeDocument, type NativeOperation } from "./model.js";
 import { NativeCorrectableError, NativeUnknownIdError } from "./errors.js";
 import { bassHits, bassPatterns, bassRegisters, bassRootLine, compHits, compPatterns, feelChangesMaterial, feelFor, nativeFeelSchema, nativeKeySchema, parseChordSymbol, scaleOf, voiceProgression, voicingRegisters, type ChordSpan, type CycleGrid, type NativeChord, type NativeFeel, type PatternHit, type VoicingOptions } from "./harmony.js";
-import { gmDrumKits, matchingLocalRecipe, nativePresetRecipes, readNativeRecipe } from "./resources.js";
+import { gmDrumKits, matchingLocalRecipe, nativePresetRecipes, readNativeRecipe, recipePatch, type SoundPalette } from "./resources.js";
 import { compileDrumGroove, drumGrooveBody } from "./groove-tools.js";
 import { grooveCatalog } from "./grooves.js";
 import { arrangeStarter, starterSchema } from "./starters.js";
-import { phraseReturns, starterMix } from "./starter-mix.js";
+import { phraseReturns, starterMix, starterPalette } from "./starter-mix.js";
 import { arrangement, arrangeParts, compileArrangement, compileTransposition, noteRows, transposeParts } from "./arrangement-tools.js";
 
 const stepKey = z.string().regex(/^[a-z0-9-]{1,96}$/);
@@ -321,8 +321,9 @@ function distinctSceneNoteIds(motif: z.infer<typeof motifSchema>) {
 }
 /** Scene arguments as operations. `document` is the current draft: it supplies
  * the meter for feel and the starting point for harmony and recipe checks. */
-export function sceneOperations(raw: unknown, document?: NativeDocument, firstDraft?: { notices: string[] }): NativeOperation[] {
+export function sceneOperations(raw: unknown, document?: NativeDocument, firstDraft?: { notices: string[] }, palette?: SoundPalette): NativeOperation[] {
   let args = nativeSceneSchema.parse(raw);
+  const patches = palette ?? (args.starter ? starterPalette(args.starter.id) : "studio");
   const fresh = firstDraft && (args.replaceSeed || args.starter) && document?.parts.length === 1 && document.parts[0]!.id === "starting-voice";
   const notices = fresh && !args.starter ? firstDraft.notices : undefined;
   const authored = new Set(args.parts.map(p => p.id));
@@ -334,7 +335,7 @@ export function sceneOperations(raw: unknown, document?: NativeDocument, firstDr
       document.protectedPartIds.length || document.protectedMotifIds.length)
       throw invalid("Starters require a fresh generation", "Edit the current draft using its existing parts.");
     if (!args.structure) throw invalid("A starter needs structure", "Supply the requested bars and named sections, with one arc entry per section.");
-    const starter = arrangeStarter(args.starter, args.structure, args.meter);
+    const starter = arrangeStarter(args.starter, args.structure, args.meter, patches);
     const supplied = new Set(starter.parts.map(p => p.id));
     const conflicts = args.parts.map(p => p.id).filter(id => supplied.has(id));
     if (conflicts.length) throw invalid(`The starter already supplies ${conflicts.join(", ")}`,
@@ -356,7 +357,7 @@ export function sceneOperations(raw: unknown, document?: NativeDocument, firstDr
       if (!device) throw invalid(`Part ${part.id} needs a recipe, a kit, an instrument or a device`, "Add recipe: \"<recipe id>\", kit: \"<drum kit>\" or a device with explicit parameters");
       return { ...part, device, effects: effects ?? [] };
     }
-    const source = readNativeRecipe(recipe);
+    const source = recipePatch(recipe, patches);
     if (device && device.type !== source.device.type) throw invalid(`Part ${part.id} names recipe ${recipe} (${source.device.type}) with a ${device.type} device`, "Use the recipe alone, or a device of the same type to override its parameters");
     return { ...part, device: { type: source.device.type, parameters: { ...source.device.parameters, ...(device?.parameters ?? {}) } }, effects: [...recipeEffects(recipe), ...(effects ?? [])] };
   });
@@ -468,7 +469,8 @@ export function inspectEditableSound(document: NativeDocument, partId: string, q
   const controls = (type: keyof typeof nativeParameterRanges, values: Record<string, number>, prefix: string, allowed: Set<string> | undefined) => Object.entries(nativeParameterRanges[type]).map(([path, range]) => ({
     ...(detail === "full" ? knobInfo(type, path, values[path]) : {}),
     parameter: path, range, integer: /Index$|Count$/.test(path),
-    unit: /Hz$/.test(path) ? "Hz" : /Ms$/.test(path) ? "ms" : /Db$/.test(path) ? "dB" : /Semitones$/.test(path) ? "semitones" : "SDK value",
+    unit: type === "heisenberg" && path === "filter.cutoffFrequencyHz" ? "SDK position (11042 ≈ 357 Hz, 19848 ≈ 2417 Hz, 22050 open)"
+      : /Hz$/.test(path) ? "Hz" : /Ms$/.test(path) ? "ms" : /Db$/.test(path) ? "dB" : /Semitones$/.test(path) ? "semitones" : "SDK value",
     value: values[path] ?? null, valueSource: Object.hasOwn(values, path) ? "explicit" : "preset or SDK default; not measured",
     automationTarget: allowed?.has(path) ? `${prefix}${path}` : null,
     automationValueRange: allowed?.has(path) ? [0, 1] : null

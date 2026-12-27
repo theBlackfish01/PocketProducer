@@ -46,7 +46,7 @@ export function profileOwnedSourceWav(bytes: Buffer): NativeSourceProfile {
 export const gmDrumKits = ["standard-kit", "room-kit", "power-kit", "electronic-kit", "analog-kit", "jazz-kit", "brush-kit", "orchestra-kit"] as const;
 /** A short palette of GM instrument slugs to offer by name; the catalog has 128. */
 export const gmInstrumentPalette = ["acoustic-piano", "electronic-piano-1", "vibraphone", "marimba", "celesta", "nylon-guitar", "clean-guitar", "overdriven-guitar", "acoustic-bass", "fingered-bass", "picked-bass", "fretless-bass", "string-ensemble", "pizzicato-strings", "harp", "choir-aahs", "flute", "muted-trumpet", "tenor-sax", "jazz-organ"] as const;
-export const NATIVE_RECIPE_VERSION = "local-palette-v3";
+export const NATIVE_RECIPE_VERSION = "local-palette-v4";
 const foundationRecipes = [
   { id: "soft-glass", styles: ["ambient", "lo-fi", "cinematic"], name: "Soft glass", character: "Rounded sustained keys with a long attack", role: "harmony", provenance: "Pocket Producer original parameter recipe; unheard", device: { type: "heisenberg", parameters: { "operatorA.gain": 0.5, "operatorB.gain": 0.16, "operatorB.modulationFactorA": 0.18, "filter.cutoffFrequencyHz": 1700, "envelopeMain.attackTimeNormalized": 0.34, "envelopeMain.sustainFactor": 0.72 } }, effects: [{ type: "stompboxReverb", parameters: { roomSizeFactor: 0.58, mix: 0.23 } }] },
   { id: "low-hollow", styles: ["ambient", "lo-fi", "downtempo"], name: "Low hollow", character: "Restrained low pluck with a soft edge; each note fades within half a second", role: "bass", provenance: "Pocket Producer original parameter recipe; unheard", device: { type: "pulverisateur", parameters: { "filter.cutoffFrequencyHz": 640, "filter.resonance": 0.38 } }, effects: [{ type: "stompboxCompressor", parameters: { thresholdDb: -12, ratio: 0.4 } }] },
@@ -93,7 +93,7 @@ type SoundRecipe = {
   device: { type: BasePatch["device"]["type"]; parameters: Record<string, number> };
   effects: ReadonlyArray<{ type: NativePart["effects"][number]["type"]; parameters: Record<string, number> }>;
 };
-export const nativePresetRecipes: readonly SoundRecipe[] = [...foundationRecipes,
+export const referenceRecipes: readonly SoundRecipe[] = [...foundationRecipes,
   variation("lofi-keys", "smoke-tines", "Smoked tines", "Soft electric piano with a woody bite", ["neo-soul","r&b"], tone(1860,1,3,.21,.02,.51,.35,.25)),
   variation("lofi-keys", "worn-tape", "Tape keys", "Rolled-off triangle keys with a lingering tail", ["lo-fi","chill"], tone(1270,4,2,.08,.09,.46,.52,.42)),
   variation("house-stab", "clav-cut", "Clav cut", "A bright, percussive chord with a short release", ["funk","disco"], tone(5100,4,3,.47,0,.12,.08,.09)),
@@ -139,11 +139,34 @@ const recipeGuidance: Record<(typeof foundationRecipes)[number]["id"], { registe
   "punchy-step-kit": { register: "Four mapped drum voices only", articulation: "On/off steps at one fixed velocity; vary density, not dynamics", usefulMotion: "Change the pattern between sections; drop the kick for a break", failureMode: "Still fixed velocity and straight timing; a Gakki kit is better for swing" }
 };
 
+// The preview synth takes Hz. Nexus HeisenbergFilter.cutoffFrequencyHz instead
+// stores linear knob travel across 6.897131 octaves (see the SDK descriptor).
+// Invert its displayed frequency, saturating bright patches at fully open.
+// Only convert our own authored tones, never raw edits, presets or automation.
+export function heisenbergCutoff(hz: number) {
+  const travel = Math.log2(hz / (261.625565301 / 8)) / 6.897131;
+  return Math.round(33 + (22050 - 33) * Math.min(1, Math.max(0, travel)));
+}
+
+export const nativePresetRecipes: readonly SoundRecipe[] = referenceRecipes.map(recipe => {
+  const { device } = recipe;
+  const hz = device.parameters["filter.cutoffFrequencyHz"];
+  if (device.type !== "heisenberg" || hz === undefined) return recipe;
+  return { ...recipe, device: { ...device, parameters: { ...device.parameters, "filter.cutoffFrequencyHz": heisenbergCutoff(hz) } } };
+});
+
+export type SoundPalette = "reference" | "studio";
+export function recipePatch(id: string, palette: SoundPalette) {
+  const recipe = (palette === "reference" ? referenceRecipes : nativePresetRecipes).find(item => item.id === id);
+  if (!recipe) throw new Error("Unknown local sound recipe; search resources first");
+  return recipe;
+}
+
 function recipeEvidence(recipe: (typeof nativePresetRecipes)[number]) {
   return { version: NATIVE_RECIPE_VERSION, configurationHash: canonicalHash({ version: NATIVE_RECIPE_VERSION, device: recipe.device, effects: recipe.effects }), usageTerms: "Original Pocket Producer parameter settings; Audiotool device/use terms still apply", auditionStatus: "unheard" as const, guidance: recipeGuidance[recipe.base ?? recipe.id as BasePatch["id"]] };
 }
 
-const localRecipeByPatch = new Map(nativePresetRecipes.map(recipe => [
+const localRecipeByPatch = new Map([...referenceRecipes, ...nativePresetRecipes].map(recipe => [
   canonicalHash([recipe.device.type, recipe.device.parameters, recipe.effects]), recipe.id
 ]));
 
@@ -156,8 +179,7 @@ export function matchingLocalRecipe(part: Pick<NativePart, "device" | "effects">
 }
 
 export function readNativeRecipe(id: string) {
-  const recipe = nativePresetRecipes.find((item) => item.id === id);
-  if (!recipe) throw new Error("Unknown local sound recipe; search resources first");
+  const recipe = recipePatch(id, "studio");
   return { ...recipe, ...recipeEvidence(recipe), verified: "canonical-to-offline-Nexus mapping only", heard: false, applyWith: "Name it as a scene part's recipe, or use applyRecipe in a sound or batch edit; it sets the device and adds the effect chain. Adapt to the brief and inspect the mapped result" };
 }
 

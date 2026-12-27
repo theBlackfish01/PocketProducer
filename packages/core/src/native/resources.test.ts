@@ -4,9 +4,21 @@ import { createOfflineDocument } from "@audiotool/nexus/node";
 import { applyNativeSnapshot } from "./adapter.js";
 import { applyNativeOperations } from "./model.js";
 import { seedNativeDocument } from "./producer.js";
-import { nativePresetRecipes, profileOwnedSourceWav, readNativeRecipe, searchNativeResources } from "./resources.js";
+import { heisenbergCutoff, nativePresetRecipes, profileOwnedSourceWav, readNativeRecipe, searchNativeResources } from "./resources.js";
+import { getParameterSpec, schemaPathToSchemaLocation } from "@audiotool/nexus/document";
 
 describe("owned native resource inspection", () => {
+  it("places authored Heisenberg tones on the SDK's octave scale exactly once", () => {
+    const spec = getParameterSpec<number>(schemaPathToSchemaLocation("/heisenberg/filter/cutoffFrequencyHz"));
+    for (const [id, target] of [["ember-reed", 2400], ["low-brass", 1480], ["wood-bell", 2900], ["held-bass", 620]] as const) {
+      const raw = readNativeRecipe(id).device.parameters["filter.cutoffFrequencyHz"]!;
+      expect(Math.abs(parseFloat(spec.toText(raw)) - target)).toBeLessThan(1);
+      expect(spec.toNormalized(raw)).toBeGreaterThan(.6);
+    }
+    expect(heisenbergCutoff(33)).toBeLessThan(100);
+    expect(heisenbergCutoff(6000)).toBe(22050);
+    expect(readNativeRecipe("low-hollow").device.parameters["filter.cutoffFrequencyHz"]).toBe(640);
+  });
   it("maps every local palette recipe to the pinned offline SDK without claiming playback", async () => {
     expect(nativePresetRecipes.length).toBeGreaterThanOrEqual(6);
     const hashes = new Set<string>();

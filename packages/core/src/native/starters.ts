@@ -2,11 +2,11 @@ import { z } from "zod";
 import { NativeCorrectableError } from "./errors.js";
 import { bassRootLine, parseChordSymbol, voiceProgression } from "./harmony.js";
 import { nativeDocumentSchema, type NativeDocument, type NativePart } from "./model.js";
-import { readNativeRecipe } from "./resources.js";
+import { recipePatch, type SoundPalette } from "./resources.js";
 import type { NativeBrief } from "./brief.js";
 import { arrangementTemplateIds, arrangementTemplates, originalArrangementTemplates, isStudioEdition, studioTemplates, starterFamilyId, type StarterFamilyId } from "./template-catalog.js";
 import { accompanyHook, arrangePerformance, phrase, type Attack, type KitBar } from "./starter-performance.js";
-import { isCharacterEffect, starterMix, voiceEnsemble } from "./starter-mix.js";
+import { isCharacterEffect, starterMix, starterPalette, voiceEnsemble } from "./starter-mix.js";
 import { grooveVoicing } from "./starter-grooves.js";
 
 // These version IDs describe musical content. Keep the old definition when publishing a new version.
@@ -61,8 +61,8 @@ export function starterSuggestions(direction: string, brief: Pick<NativeBrief, "
   }).slice(0, 2).map(([id, , reason]) => (isStudioEdition(id) ? id : arrangementTemplates.find(t => t.foundationId === id)!.id) + " (" + reason + ")");
 }
 
-function voice(id: string, name: string, role: NativePart["role"], recipeId: string, gain: number, pan: number): NativePart {
-  const recipe = readNativeRecipe(recipeId);
+function voice(patches: SoundPalette, id: string, name: string, role: NativePart["role"], recipeId: string, gain: number, pan: number): NativePart {
+  const recipe = recipePatch(recipeId, patches);
   return nativeDocumentSchema.shape.parts.element.parse({
     id, name, role, device: recipe.device, gain, pan,
     effects: recipe.effects.map((fx, i) => ({ ...fx, id: `fx-${i + 1}` }))
@@ -138,7 +138,7 @@ const studioVoices = {
   "score-v1": { bass: "held-bass", keys: "film-strings", lead: "low-brass", names: ["Pedal bass", "Wide strings", "Horn theme", ""] }
 } as const;
 
-export function arrangeStarter(input: Starter, structure: Structure, requestedMeter?: NativeDocument["meter"]) {
+export function arrangeStarter(input: Starter, structure: Structure, requestedMeter?: NativeDocument["meter"], patches = starterPalette(input.id)) {
   const family = starterFamilyId(input.id);
   const edition = studioTemplates.find(t => t.id === input.id);
   const sound = edition ? { ...palette[family], ...studioVoices[edition.id], tempo: edition.bpm } : palette[family];
@@ -175,16 +175,16 @@ export function arrangeStarter(input: Starter, structure: Structure, requestedMe
   if (input.id === "trap-v3" || input.id === "broken-beat-v4") {
     for (const [i, chord] of chords.entries()) voicings[i] = grooveVoicing(input.id, chord.symbol, voicings[i]!);
   }
-  const bass = voice("bass", sound.names[0], "bass", sound.bass, spacious ? .54 : .71, 0);
-  const keys = voice("keys", sound.names[1], "harmony", sound.keys, mix?.keys ?? (spacious ? .50 : .52), -.13);
+  const bass = voice(patches, "bass", sound.names[0], "bass", sound.bass, spacious ? .54 : .71, 0);
+  const keys = voice(patches, "keys", sound.names[1], "harmony", sound.keys, mix?.keys ?? (spacious ? .50 : .52), -.13);
   const parts = [bass, keys];
-  const lead = input.lead ? voice("lead", sound.names[2], "melody", sound.lead, mix?.lead ?? .57, .12) : undefined;
+  const lead = input.lead ? voice(patches, "lead", sound.names[2], "melody", sound.lead, mix?.lead ?? .57, .12) : undefined;
   if (lead) parts.push(lead);
-  const drums = sound.kit ? voice("drums", sound.names[3], "percussion", sound.kit, mix?.kit ?? (house ? .72 : .62), 0) : undefined;
+  const drums = sound.kit ? voice(patches, "drums", sound.names[3], "percussion", sound.kit, mix?.kit ?? (house ? .72 : .62), 0) : undefined;
   if (drums) parts.push(drums);
   if (mix) {
     keys.effects = keys.effects.filter(isCharacterEffect);
-    voiceEnsemble(input.id, bass, keys, lead);
+    voiceEnsemble(input.id, bass, keys, lead, patches);
     if (lead) lead.effects = lead.effects.filter(isCharacterEffect);
   }
   const motifs: NativeDocument["motifs"] = [];

@@ -1,5 +1,15 @@
 import { barTicks, materializedNotes, type NativeDocument, type NativeOperation, type NativePart } from "./model.js";
-import type { arrangementTemplates, performanceTemplates, ArrangementTemplateId } from "./template-catalog.js";
+import { heisenbergCutoff, type SoundPalette } from "./resources.js";
+import { originalArrangementTemplates, previousArrangementTemplates, type arrangementTemplates, type performanceTemplates, type ArrangementTemplateId } from "./template-catalog.js";
+
+// Keep the calibration boundary stable when current editions leave the picker.
+const preCalibrationIds = new Set<ArrangementTemplateId>([
+  ...originalArrangementTemplates.map(t => t.id), ...previousArrangementTemplates.map(t => t.id),
+  "broken-beat-v3", "trap-v2"
+]);
+export function starterPalette(id: ArrangementTemplateId): SoundPalette {
+  return preCalibrationIds.has(id) ? "reference" : "studio";
+}
 
 // Only the specified editions opt in. A later edition must keep this mix for
 // saved selections and their step replays. Echo steps are sixteenths in 4/4.
@@ -59,7 +69,7 @@ function spread(detune: number, width: number) {
 
 // Operate on the starter's parsed copies only. Keep the recipes shared by
 // older documents and the player's own patches unchanged.
-export function voiceEnsemble(id: ArrangementTemplateId, bass: NativePart, keys: NativePart, lead?: NativePart) {
+export function voiceEnsemble(id: ArrangementTemplateId, bass: NativePart, keys: NativePart, lead: NativePart | undefined, palette: SoundPalette) {
   if (!starterMix(id)) return;
   const [wave, second, ratio, body, detune] = leadVoices[id as keyof typeof mixes];
   const dance = id === "french-house-v3" || id === "synthwave-v3";
@@ -76,7 +86,7 @@ export function voiceEnsemble(id: ArrangementTemplateId, bass: NativePart, keys:
       "envelopeMain.attackTimeNormalized": .015, "envelopeMain.sustainFactor": .39
     });
     if (id === "trap-v3") Object.assign(lead.device.parameters, {
-      "operatorB.gain": .21, "unisonoStereoSpreadFactor": .62, "filter.cutoffFrequencyHz": 2350,
+      "operatorB.gain": .21, "unisonoStereoSpreadFactor": .62, "filter.cutoffFrequencyHz": palette === "studio" ? heisenbergCutoff(2350) : 2350,
       "envelopeMain.decayTimeNormalized": .22, "envelopeMain.releaseTimeNormalized": .27
     });
     lead.pan = .04;

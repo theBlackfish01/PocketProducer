@@ -21,6 +21,7 @@ export { sharedUsageBlock } from "./providers/limits.js";
 export { focusedNativeReview, nativeFormatRecoveryAvailable, nativeReviewResponseFormat } from "./native/review-model.js";
 export { createOfflineDocument } from "@audiotool/nexus/node";
 export { buildReference, originalStarterReferences, previousStarterReferences, starterReferences } from "./native/starter-references.js";
+export { referenceRecipes } from "./native/resources.js";
 
 type BriefProposal = z.input<typeof nativeBriefProposalSchema>;
 /** A section reference by written name (new piece) or name in the selected version. */
