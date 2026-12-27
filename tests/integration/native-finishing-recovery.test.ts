@@ -55,7 +55,9 @@ async function prepared(profile: "standard" | "extended" = "standard", model = "
   return { job, session };
 }
 
-it.each(["tidal-ambient-v1", "tidal-ambient-v2", "trap-v1", "tidal-ambient-v3", "trap-v2", "trap-v3", "broken-beat-v3", "broken-beat-v4"])("saves the selected %s score unchanged without invoking a model when no customization was requested", async (id) => {
+const templateScores = [...starterReferences, ...previousStarterReferences, ...originalStarterReferences];
+
+it.each(["tidal-ambient-v1", "tidal-ambient-v2", "trap-v1", "tidal-ambient-v3", "trap-v2", "trap-v3", "broken-beat-v3", "broken-beat-v4", "tidal-ambient-v4", "broken-beat-v5", "soul-v2"])("saves the selected %s score unchanged without invoking a model when no customization was requested", async (id) => {
   const project = await createProject(owner, "Template as written");
   const selected = findArrangementTemplate(id)!;
   const direction = templateStartingDirection(selected);
@@ -66,14 +68,13 @@ it.each(["tidal-ambient-v1", "tidal-ambient-v2", "trap-v1", "tidal-ambient-v3", 
   await processJob((await claimJobById(made.id, "template-as-written"))!, { scriptedModel: model, scriptedReviewer: reviewer, library: createNativeLibrary(null) });
   expect(await jobSnapshot(owner, made.id)).toMatchObject({ state: "succeeded" });
   const saved = (await nativeSnapshot(owner, project.id)).current!.document;
-  expect(nativeMusicHash(saved)).toBe(nativeMusicHash(buildReference([...starterReferences, ...previousStarterReferences, ...originalStarterReferences].find(ref => ref.id === selected.id)!)));
+  expect(nativeMusicHash(saved)).toBe(nativeMusicHash(buildReference(templateScores.find(ref => ref.id === selected.id)!)));
   expect([model.callCount, reviewer.callCount]).toEqual([0, 0]);
 });
 
-it("binds the brief to the chosen template and edits its real score through the worker", async () => {
+it.each(["bossa-nova-v3", "bossa-nova-v4"] as const)("binds the brief to the chosen template and edits its real score through the worker on %s", async (templateId) => {
   const project = await createProject(owner, "Chosen template");
-  const templateId = "bossa-nova-v3";
-  const reference = buildReference(starterReferences.find(ref => ref.id === templateId)!);
+  const reference = buildReference(templateScores.find(ref => ref.id === templateId)!);
   const direction = "Keep the bass and bring the lead down a little.";
   const checked = await interpretNativeDirection(owner, project.id, randomUUID(), { direction, templateId, expectedHeadId: null }, scriptedBrief({}));
   const input = { ownerId: owner, projectId: project.id, kind: "native-generation" as const, idempotencyKey: randomUUID(), expectedHeadId: null,
@@ -100,9 +101,9 @@ it("binds the brief to the chosen template and edits its real score through the 
   expect(nativeMusicHash(replay.document)).toBe(nativeMusicHash(current));
 });
 
-it.each(["trap-v2", "trap-v3"] as const)("saves and replays a Drop hat edit from a checked Counterweight direction on %s", async (templateId) => {
+it.each(["trap-v2", "trap-v3", "trap-v4"] as const)("saves and replays a Drop hat edit from a checked Counterweight direction on %s", async (templateId) => {
   const project = await createProject(owner, "Counterweight hat edit");
-  const original = buildReference([...previousStarterReferences, ...starterReferences].find(ref => ref.id === templateId)!);
+  const original = buildReference(templateScores.find(ref => ref.id === templateId)!);
   const direction = "Thin the hats in the Drop. Keep the kick and snare.";
   const checked = await interpretNativeDirection(owner, project.id, randomUUID(), { direction, templateId, expectedHeadId: null }, scriptedBrief({
     roles: [briefRole("change", "drums", "Thin the hats in the Drop", "Drop", true), briefRole("preserve", "drums", "Keep the kick and snare", "Drop")]

@@ -1,5 +1,11 @@
 # Live implementation status
 
+## Studio preview release — December 27, 2026
+
+Railway served `0f9597f` from main. The live database health check passed, all 14 current MP3s matched the tested files byte for byte, and byte-range seeks matched on all 45 recordings. No live generations or copies were needed for this release check.
+
+The initial CI run failed a test that searched only the current catalog for the archived Patio Radio v3 score. The worker already supports both catalogs. The test now exercises the worker with both v3 and v4, including brief binding, bass preservation and replay. Added coverage for saving three current scores unchanged and editing Counterweight v4. All 69 cases in the affected integration suite passed locally.
+
 ## Audiotool Studio listening pass — December 27, 2026
 
 The 14 current template previews now use recordings from Audiotool Studio. All 31 earlier editions keep their original files. The [preview workflow](native-text-to-music.md) requires a matching Studio WAV to update public recordings. Offline studies go to `.local/reference-previews`.
